@@ -85,7 +85,7 @@ async function select(index) {
   const board=entry.snapshot?.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
+  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();

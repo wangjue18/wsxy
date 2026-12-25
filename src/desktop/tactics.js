@@ -329,7 +329,7 @@ function reviewPanel(view,send) {
 }
 
 function wavePanel(view) {
-  const box=group('card');
+  const box=group('card wave-plan');
   const details=el('details');
   details.append(el('summary','整局敌情 · 已知 '+view.waves.length+' / 15 回合'));
   for (const w of view.waves) {
@@ -338,8 +338,29 @@ function wavePanel(view) {
       [w.boss,w.label,enemies].filter(Boolean).join(' · '),w.round===view.round?'target-text':''));
   }
   if (view.waves.length<15) details.append(el('p','未收到完整开局计划，仅展示已知波次。'));
-  for (const tip of view.tips) box.append(el('strong',tip.rounds.map(r=>'R'+r).join(' / ')+'　'+tip.reason),
-    el('p',tip.choices.join('、')),...tip.warnings.map(w=>el('p',w,'tip')));
+  const rounds=values=>values.map(r=>'R'+r).join(' / ');
+  if (view.shopTargets.length) {
+    const line=group('wave-shop',el('strong','本轮商店可补'));
+    for (const t of view.shopTargets) line.append(el('span','第 '+t.slot+' 格 · '+t.name+' → R'+t.round));
+    box.append(line);
+  }
+  for (const tip of view.tips) {
+    const row=el('details',undefined,'wave-advice');
+    row.open=tip===view.tips[0] || tip.warnings.length>0;
+    const title=el('summary');
+    title.append(el('span',rounds(tip.rounds),'target-text'),el('strong',tip.reason));
+    row.append(title);
+    if (tip.advice) row.append(el('p',tip.advice));
+    for (const warning of tip.warnings) row.append(el('p',warning,'tip'));
+    if (tip.choices.length) row.append(el('p',tip.choices.join('、'),'wave-options'));
+    for (const note of tip.notes) {
+      const line=el('p',undefined,'wave-note');
+      line.append(el('strong',rounds(note.rounds)+'　'),note.text);
+      if (note.choices.length) line.append(el('span',note.choices.join('、'),'wave-options'));
+      row.append(line);
+    }
+    box.append(row);
+  }
   box.append(details);
   return box;
 }

@@ -57,7 +57,13 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
       assert.equal(r.scores.length,r.evaluated);
       if (mode==='multi') {
-        assert.ok(prepareWaves(rounds[0].entry).tips.some(t=>t.reason.includes("胄")));
+        const first=rounds[0].entry;
+        const {tips}=prepareWaves(first,makeContext(rt,first));
+        assert.ok(tips.some(t=>t.reason.includes('胄')));
+        const frequency=tips.find(t=>t.reason.includes('频次'));
+        assert.deepEqual(frequency.rounds,[8,9,12]);
+        assert.deepEqual(frequency.notes.find(n=>n.text.includes('傀儡')).rounds,[8]);
+        assert.deepEqual(frequency.notes.find(n=>n.text.includes('余烬')).rounds,[9]);
         const future=await analyze(rt,battleSnapshot(selected.entry,9),{profile:"quick",locked:snap.board.map(u=>u.uid)});
         assert.equal(future.evaluated,1);
         assert.equal(rounds[7].review.kind,"assist");
@@ -76,3 +82,23 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       await assert.rejects(analyze(rt,{...snap,waveActions:[]}),/波次/);
     }
   });
+
+test('counter recommendations use names available in both supported Live data sets',{skip:!root},async()=>{
+  const {bosses,types,encounters}=await import('../src/tactics/counters.js');
+  const rules=[...Object.values(types),...Object.values(bosses),
+    ...encounters.map(([,text,units=[],items=[]])=>({units,items}))];
+  for (const version of ['v3_1','v3_1_1']) {
+    const tables={
+      bosses:Object.keys(bosses),
+      enemies:encounters.flatMap(([names])=>names),
+      chess:rules.flatMap(r=>r.units),
+      items:rules.flatMap(r=>r.items)
+    };
+    for (const [table,names] of Object.entries(tables)) {
+      const file=join(layout(root).sim,'data','versions','act3autochess-'+version,table+'.json');
+      const data=Object.values(JSON.parse(readFileSync(file,'utf8')));
+      const known=new Set(data.map(x=>x.name));
+      for (const name of names) assert.ok(known.has(name),version+' '+table+' '+name);
+    }
+  }
+});

@@ -3,7 +3,8 @@
 function preview(s) {
   const plan=new Map((s.wavePlan||[]).map(w=>[w.round,w]));
   if (s.wave?.round===s.round && !plan.has(s.round)) plan.set(s.round,s.wave);
-  for (const [round,boss] of [[14,s.plannedBosses?.normal],[15,s.plannedBosses?.hidden]]) {
+  for (const [round,planned] of [[14,s.plannedBosses?.normal],[15,s.plannedBosses?.hidden]]) {
+    const boss=round===s.round && s.boss?.round===round && s.boss.name ? s.boss : planned;
     if (boss) plan.set(round,{...plan.get(round),round,boss});
   }
   return [...plan.values()].sort((a,b)=>a.round-b.round).map(w=>({

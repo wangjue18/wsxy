@@ -77,3 +77,17 @@ test('session rejects unsupported sources and commands before forking',async t=>
   await assert.rejects(session.open(dir,dir,false));
   assert.throws(()=>session.command('select',{index:-1}));
 });
+
+test('current boss and equipped counters are available without a full plan, stale bosses are ignored',()=>{
+  const engine=fake();
+  Object.assign(engine.current,{round:14,boss:{round:14,name:'假想敌：鳍',profile:'PRIVATE'},
+    bench:[{id:4,n:'乙',c:8,eqn:['不退者卫护系统']}]});
+  const e=checkEntry(capture(engine));
+  assert.equal(e.waves[0].boss,'假想敌：鳍');
+  assert.deepEqual(e.visible.map(u=>u.onBoard),[true,false]);
+  assert.deepEqual(e.visible[1].gear,['不退者卫护系统']);
+  assert.ok(!JSON.stringify(e).includes('PRIVATE'));
+  assert.throws(()=>checkEntry({...e,visible:[{gear:'错误'}]}),/装备/);
+  engine.current.round=15;
+  assert.deepEqual(capture(engine).waves,[]);
+});
