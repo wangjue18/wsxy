@@ -1,6 +1,6 @@
 {
   "name": "wsyx",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "卫戍协议与战斗分析模块化工作台",

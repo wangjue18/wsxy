@@ -2,14 +2,14 @@ import { readFileSync } from 'node:fs';
 import { recordId } from '../core/record.js';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { layout, loadRuntime, makeContext, analyze } from './runtime.js';
+import { layout, loadRuntime, makeContext, analyze, verify } from './runtime.js';
 import { checkEntry, readFeed } from './feed.js';
 import { timeline, describe } from './replay.js';
 import { auditPredictions,compareForecast } from './prediction.js';
 import { forecast } from './forecast.js';
 import { profiles } from './placement.js';
 
-let paths, rows=[], current, runtime, active, timer, fingerprint, notice;
+let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile='quick', revision=0, selected=0, locks=[];
 const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
 const cancel = ()=>{ active?.abort(); active=null; };
@@ -18,23 +18,36 @@ const runtimes=new Map();
 
 async function simulate() {
   cancel();
+  lastSearch=null;
   if (!current || !canBattle(current.entry)) return;
   const controller=active=new AbortController(), signal=controller.signal;
   const progress=stats=>{if (!signal.aborted) send('progress',stats);};
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
     const result=await analyze(runtime,current.entry.snapshot,{profile,locked:locks,signal,progress});
-    if (!signal.aborted) send('result',{result});
+    if (!signal.aborted) {lastSearch=result;send('result',{result});}
   } catch (err) {
     if (!signal.aborted) send('failure',{message:err.message});
   } finally { if (active===controller) active=null; }
+}
+
+async function validateWinners({bond,cap}) {
+  if (!lastSearch || active) return send('verifyFailure',{message:'请等待当前搜索结束'});
+  const controller=active=new AbortController(), signal=controller.signal;
+  try {
+    const progress=stats=>{if (!signal.aborted) send('verifying',stats);};
+    const report=await verify(runtime,current.entry.snapshot,lastSearch,{bond,cap},signal,progress);
+    if (!signal.aborted) send('verified',{report});
+  } catch(err) {
+    if (!signal.aborted) send('verifyFailure',{message:err.message});
+  } finally {if (active===controller) active=null;}
 }
 
 async function select(index) {
   const row=rows[index];
   if (!row) throw Error('局面不存在');
   cancel();
-  current=null;
+  lastSearch=null; current=null;
   const job=++revision;
   selected=index;
   const entry=checkEntry(row.entry);
@@ -62,7 +75,7 @@ function clearFeed(message) {
   notice=message;
   cancel();
   revision++;
-  current=null; rows=[]; fingerprint=null;
+  lastSearch=null; current=null; rows=[]; fingerprint=null;
   send('waiting',{message});
 }
 function poll() {
@@ -103,6 +116,7 @@ async function handle(msg) {
       ? makeContext(runtime,checkEntry(entry)) : null);
     send('audit',{report});
   }
+  if (msg.type==='verify') return validateWinners(msg);
   if (msg.type==='cancel') { cancel(); send('stopped'); }
   if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
     profile=msg.profile;

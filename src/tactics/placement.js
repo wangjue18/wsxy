@@ -103,16 +103,49 @@ export function scoreRuns(runs) {
 }
 
 const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;
-const stackOrder = (a,b) => b.layers-a.layers || a.leaks-b.leaks || a.worst-b.worst || a.changes-b.changes;
-function leaders(scores, display=false) {
+export const riskCaps = Object.freeze(['any','baseline','guard']);
+export function targetGain(score,bond) {
+  return bond ? (Object.hasOwn(score.byBond,bond) ? score.byBond[bond] : 0) : score.layers;
+}
+
+export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
+  if (!scores.length || !riskCaps.includes(cap)) throw Error('无效的摆位筛选条件');
+  if (bond && !scores.some(s=>Object.hasOwn(s.byBond,bond))) throw Error('所选盟约在当前搜索中无记录');
   const guard = scores.toSorted(guardOrder)[0];
-  const ranked = scores.toSorted(stackOrder);
-  // Among equally good outcomes prefer two distinct recommendations. Never
-  // discard a uniquely optimal board just to make the diagrams look different.
+  const ceiling = cap==='baseline' ? scores[0].leaks : cap==='guard' ? guard.leaks : Infinity;
+  const gain = score=>targetGain(score,bond);
+  const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers;
+  const ranked = scores.filter(s=>s.leaks<=ceiling).sort((a,b)=>order(a,b) || a.changes-b.changes);
   const best = ranked[0];
-  const stack = ranked.find(x => x !== guard && x.layers === best.layers &&
-    x.leaks === best.leaks && x.worst === best.worst && (display || x.changes===best.changes)) || best;
-  return { guard, stack, same:guard === stack, alternative:guard === stack ? ranked[1] || null : null };
+  const stack = ranked.find(x=>x!==guard && order(x,best)===0 && (display || x.changes===best.changes)) || best;
+  return { guard, stack, same:guard === stack, eligible:ranked.length, bond, cap,
+    alternative:guard === stack ? ranked[1] || null : null };
+}
+
+// Compare a pre-selected baseline and recommendations on a fresh, fixed set of
+// seeds. Do not promote a new winner using these samples or mix in search runs.
+export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>{}) {
+  const {guard,stack,same,alternative}=rankLayouts(scores,filters);
+  const selected=[['baseline',scores[0]],['guard',guard]];
+  if (!same) selected.push(['stack',stack]);
+  else if (alternative) selected.push(['alternative',alternative]);
+  const seeds=Object.freeze([1001,1002,1003,1004,1005,1006]);
+  const cache=new Map(), results={};
+  const total=new Set(selected.map(([,s])=>signature(s.board))).size;
+  progress({done:0,total,seeds:seeds.length});
+  for (const [id,score] of selected) {
+    signal?.throwIfAborted();
+    const key=signature(score.board);
+    if (!cache.has(key)) {
+      const runs=await evaluate(score.board,seeds,signal);
+      signal?.throwIfAborted();
+      if (runs.length!==seeds.length) throw Error('复测样本不足');
+      cache.set(key,scoreRuns(runs));
+      progress({done:cache.size,total,seeds:seeds.length});
+    }
+    results[id]=cache.get(key);
+  }
+  return {results,seeds:seeds.length,total};
 }
 
 export async function recommend({ board, summons = [], legal, locked = [], profile = 'quick',
@@ -140,7 +173,7 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(candidate);
     if (scores.length >= Math.ceil(limit * .65)) break;
   }
-  const { guard, stack } = leaders(scores);
+  const { guard, stack } = rankLayouts(scores,{},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
   if (guard !== stack) sources.push(neighbors(stack.board, legal, rules, 2));
   while (scores.length < limit && sources.length) {
@@ -150,5 +183,5 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(next.value);
     sources.push(it);
   }
-  return { baseline:scores[0], ...leaders(scores,true), evaluated:scores.length, seeds:n };
+  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, seeds:n };
 }

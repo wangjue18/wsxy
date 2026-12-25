@@ -3,7 +3,7 @@ import { join, dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
-import { recommend } from './placement.js';
+import { recommend, verifyLayouts } from './placement.js';
 
 const require = createRequire(import.meta.url);
 const readJson = file => JSON.parse(readFileSync(file,'utf8'));
@@ -154,24 +154,9 @@ function build(runtime,snapshot) {
   return result;
 }
 
-export async function analyze(runtime, snapshot, {profile, locked=[], signal, progress}={}) {
-  const base = build(runtime,snapshot);
-  const { board:rules,raw } = runtime;
-  const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
-    deviceOverrides:base.spec.players[0].deviceOverrides, tileOverrides:base.spec.players[0].tileOverrides
-  });
-  const offset = rules.BOARD_ROWS_ABOVE_BOSS;
-  const legal = new Map(), pins = new Set(locked);
-  for (const unit of snapshot.board) {
-    const body = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts)?.def?.raw;
-    assert(body?.position,'无法确认干员的部署类型');
-    const positions = rules.legalTiles(map, rules.positionClass(body));
-    legal.set(unit.uid,positions.map(([r,c])=>({x:r-offset,y:c})));
-    if (unit.locked) pins.add(unit.uid);
-  }
-  const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
-  const evaluate = async (board,seeds,abort) => {
-    const current = board === compact ? base : build(runtime,{
+function battleEvaluator(runtime,snapshot,original,base) {
+  return async (board,seeds,abort) => {
+    const current = board === original ? base : build(runtime,{
       ...snapshot, board:board.map((p,i)=>({...snapshot.board[i],x:p.x,y:p.y,dir:p.dir}))
     });
     const {spec,playerId} = current;
@@ -193,6 +178,29 @@ export async function analyze(runtime, snapshot, {profile, locked=[], signal, pr
       throw e;
     } finally { abort?.removeEventListener('abort',cancel); }
   };
+}
+
+export function verify(runtime,snapshot,search,filters,signal,progress) {
+  return verifyLayouts(search.scores,filters,battleEvaluator(runtime,snapshot),signal,progress);
+}
+
+export async function analyze(runtime, snapshot, {profile, locked=[], signal, progress}={}) {
+  const base = build(runtime,snapshot);
+  const { board:rules,raw } = runtime;
+  const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
+    deviceOverrides:base.spec.players[0].deviceOverrides, tileOverrides:base.spec.players[0].tileOverrides
+  });
+  const offset = rules.BOARD_ROWS_ABOVE_BOSS;
+  const legal = new Map(), pins = new Set(locked);
+  for (const unit of snapshot.board) {
+    const body = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts)?.def?.raw;
+    assert(body?.position,'无法确认干员的部署类型');
+    const positions = rules.legalTiles(map, rules.positionClass(body));
+    legal.set(unit.uid,positions.map(([r,c])=>({x:r-offset,y:c})));
+    if (unit.locked) pins.add(unit.uid);
+  }
+  const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
+  const evaluate = battleEvaluator(runtime,snapshot,compact,base);
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
     evaluate,profile,signal,progress});
   return { ...result, assumptions:base.assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,

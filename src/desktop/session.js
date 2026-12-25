@@ -1,3 +1,4 @@
+import { riskCaps } from '../tactics/placement.js';
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { stat } from 'node:fs/promises';
@@ -37,13 +38,14 @@ export class Session {
     this.publish({type:'opening',follow});
     child.send({type:'open',location,file,follow});
   }
-  command(type,{index,revision,profile,locked=[]}={}) {
+  command(type,{index,revision,profile,locked=[],bond,cap}={}) {
     if (type==='close') return this.close();
     if (!this.child?.connected) throw Error('请重新打开回放或实时数据');
-    if (!['select','run','cancel','reveal','audit'].includes(type) ||
+    if (!['select','run','cancel','reveal','audit','verify'].includes(type) ||
+        (type==='verify' && (typeof bond!=='string' || bond.length>120 || !riskCaps.includes(cap))) ||
         (type==='select' && (!Number.isInteger(index) || index<0 || index>620)) ||
         (type==='run' && (!['quick','normal','deep'].includes(profile) ||
           !Array.isArray(locked) || locked.length>36 || !locked.every(Number.isSafeInteger)))) throw Error('无效推演操作');
-    this.child.send({type,index,revision,profile,locked});
+    this.child.send({type,index,revision,profile,locked,bond,cap});
   }
 }

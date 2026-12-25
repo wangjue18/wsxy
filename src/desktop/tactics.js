@@ -1,7 +1,7 @@
 import { targetRoutes } from '../tactics/prediction.js';
 import { references, planAt } from '../core/lineup.js';
 import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
-import { profiles } from '../tactics/placement.js';
+import { profiles,rankLayouts,targetGain } from '../tactics/placement.js';
 
 const el=(tag,text,cls)=>{
   const n=document.createElement(tag);
@@ -21,6 +21,7 @@ function select(label,options,value,change) {
 }
 const num=x=>Number(x.toFixed(2)).toString();
 const pct=x=>num(x*100)+'%';
+const delta=x=>(x>0?'+':'')+num(x);
 const cell=p=>p.x+','+p.y;
 const position=p=>'('+cell(p)+') 朝'+'上右下左'[p.dir];
 const changed=(p,q)=>p.x!==q.x || p.y!==q.y || p.dir!==q.dir;
@@ -52,7 +53,13 @@ function metrics(score) {
 function resultPanel(label,score,result,view,style) {
   const base=result.baseline.board;
   const panel=group('card assessment '+style,el('h2',label),metrics(score),
+    el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
     boardView(score.board,view.summons,result.tiles,base));
+  if (result.bond) {
+    const label=view.ctx.bondNames[result.bond]||result.bond;
+    panel.append(el('p',label+' 平均新增 '+num(targetGain(score,result.bond))+' 层，较原位 '+
+      delta(targetGain(score,result.bond)-targetGain(result.baseline,result.bond))+' 层','target-text'));
+  }
   const changes=score.board.filter((p,i)=>changed(p,base[i]));
   if (!changes.length) panel.append(el('p','保持原摆位'));
   for (const p of changes) {
@@ -71,11 +78,13 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (result.cap!=='any') box.append(el('p','符合叠层方案平均漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
   }
-  const pair=group('pair',resultPanel(result.same?'漏怪最少 · 叠层最高':'漏怪最少',guard,result,view,'guard'));
-  if (!result.same) pair.append(resultPanel('叠层最高',stack,result,view,'stack'));
+  const target=result.bond?(view.ctx.bondNames[result.bond]||result.bond)+'叠层最高':'叠层最高';
+  const pair=group('pair',resultPanel(result.same?'漏怪最少 · '+target:'漏怪最少',guard,result,view,'guard'));
+  if (!result.same) pair.append(resultPanel(target,stack,result,view,'stack'));
   else if (alternative) pair.append(resultPanel('备选 · 按叠层排序',alternative,result,view,'stack'));
   box.append(pair,el('p','位置按 (x,y) 标注，左下角为 (2,2)，向上 x 增加，向右 y 增加。高台用斜纹表示，描边表示调整，箭头表示朝向。'),
     el('p','叠层统计本场各盟约平均新增层数之和。结果受推演模型与抽样影响。'));
@@ -84,6 +93,58 @@ function boards(result,view) {
 }
 
 const statusNames={inclusion:'条件下必含',certain:'规则确定',conditional:'有条件唯一',open:'候选范围',missing:'信息不足',blocked:'不可使用'};
+function searchPanel(raw,view,verify) {
+  const chart=group(''), report=group('validation');
+  const filters={bond:'',cap:'any'};
+  const cap=select('叠层方案平均漏怪限制',[
+    ['any','不限平均漏怪'],['baseline','平均漏怪不高于原位'],['guard','只看平均漏怪最少的摆位']
+  ],filters.cap,value=>{filters.cap=value;refresh();});
+  const bond=select('目标盟约',[],'',value=>{filters.bond=value;refresh();});
+  const check=btn('独立复测',()=>verify(filters));
+  const panel=group('search-results',group('toolbar',el('small','叠层目标'),bond,cap,check),report,chart);
+  function bondOptions() {
+    const names=[...new Set(raw.scores.flatMap(s=>Object.keys(s.byBond)))].filter(id=>raw.scores.some(s=>s.byBond[id]>0));
+    const desired=new Set(view.plan?.goals.map(g=>g.id));
+    names.sort((a,b)=>Number(desired.has(b))-Number(desired.has(a)));
+    bond.replaceChildren(new Option('全部盟约',''));
+    for (const id of names) bond.add(new Option((desired.has(id)?'★ ':'')+(view.ctx.bondNames[id]||id),id));
+    bond.value=filters.bond;
+    bond.disabled=!names.length;
+  }
+  function refresh() {
+    report.replaceChildren();
+    const current=rankLayouts(raw.scores,filters);
+    chart.replaceChildren(boards({...raw,...current},view));
+  }
+  function busy(value) {
+    cap.disabled=check.disabled=value;
+    bond.disabled=value || bond.options.length<=1;
+  }
+  function verified({results,seeds,total}) {
+    busy(false);
+    const labels={baseline:'原摆位',guard:'漏怪方案',stack:'叠层方案',alternative:'备选方案'};
+    if (!results.stack) labels.guard='两项目标同解';
+    const table=el('table'), head=el('tr');
+    const goal=filters.bond ? (view.ctx.bondNames[filters.bond]||filters.bond)+'叠层' : '总叠层';
+    for (const label of ['独立复测','平均漏怪','最多漏怪','零漏占比',goal]) head.append(el('th',label));
+    table.append(head);
+    for (const [key,row] of Object.entries(results)) {
+      const tr=el('tr');
+      for (const v of [labels[key],num(row.leaks),row.worst,pct(row.clear),num(targetGain(row,filters.bond))]) tr.append(el('td',v));
+      table.append(tr);
+    }
+    const winner=results.stack||results.guard;
+    const flags=[];
+    if (results.guard.leaks>results.baseline.leaks) flags.push('漏怪方案高于原位');
+    if (targetGain(winner,filters.bond)<targetGain(results.baseline,filters.bond)) flags.push('叠层方案低于原位');
+    if (filters.cap!=='any' && winner.leaks>results[filters.cap].leaks) flags.push('叠层方案超过漏怪限制');
+    report.replaceChildren(table,el('p',total+' 个不同摆位各复测 '+seeds+' 次，使用另一批固定模拟条件。相同摆位共用结果。下方保留原搜索评分。'));
+    if (flags.length) report.append(el('p','复测提示　'+flags.join('，'),'tip'));
+  }
+  bondOptions(); refresh();
+  return {panel,bondOptions,busy,verified,clear:()=>report.replaceChildren()};
+}
+
 function auditPanel(report) {
   const box=group('audit-report');
   if (!report.length) {box.append(el('p','这份回放没有可核对的道具使用或三连事件。'));return box;}
@@ -284,7 +345,8 @@ export function createTactics(api,message,getState=()=>({})) {
     const {round,seat,gameVersion,ctx,board,pinned}=view;
     const control=group('toolbar'), pane=group('battle'), status=group('simulation-status'), output=group('');
     view.follow=follow;
-    const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();});
+    let search;
+    const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();search?.bondOptions();});
     const fc=forecasts(view,send);
     const a=btn('双目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
     function switchTab(key) {
@@ -330,12 +392,22 @@ export function createTactics(api,message,getState=()=>({})) {
       progress(m) {
         busy(true);
         const bar=el('progress'); bar.max=m.limit; bar.value=m.done;
-        if (!m.done) output.replaceChildren();
+        if (!m.done) {search=null;output.replaceChildren();}
         status.replaceChildren(bar,el('span','已测试 '+m.done+' / '+m.limit+' 套，每套 '+m.seeds+' 次'));
       },
-      result(m) {busy(false);status.replaceChildren();output.replaceChildren(boards(m.result,view));},
+      result(m) {
+        busy(false);status.replaceChildren();
+        search=searchPanel(m.result,view,filters=>send('verify',filters));
+        output.replaceChildren(search.panel);
+      },
+      verifying(m) {
+        busy(true);search?.busy(true);search?.clear();
+        status.replaceChildren(el('span','复测中　'+m.done+' / '+m.total+' 套，每套 '+m.seeds+' 次'));
+      },
+      verified(m) {busy(false);status.replaceChildren();search?.verified(m.report);},
+      verifyFailure(m) {busy(false);search?.busy(false);status.replaceChildren(el('p',m.message,'tip'));},
       failure(m) {busy(false);status.replaceChildren(el('p',m.message,'tip'));},
-      stopped() {busy(false);status.replaceChildren(el('p','已取消推演'));}
+      stopped() {busy(false);search?.busy(false);status.replaceChildren(el('p',search?'复测已取消，保留搜索评分':'已取消推演'));}
     };
   }
   api.onTactics(m=>{

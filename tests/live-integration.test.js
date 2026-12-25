@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { auditPredictions } from '../src/tactics/prediction.js';
 import { forecast } from '../src/tactics/forecast.js';
 import { checkEntry } from '../src/tactics/feed.js';
-import { layout,loadRuntime,makeContext,analyze } from '../src/tactics/runtime.js';
+import { layout,loadRuntime,makeContext,analyze,verify } from '../src/tactics/runtime.js';
 import { timeline } from '../src/tactics/replay.js';
 
 // Opt-in. The upstream source checkout, its data and its fixtures stay outside this repository.
@@ -49,6 +49,13 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.equal(r.evaluated,12); assert.equal(r.seeds,2);
       assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
+      assert.equal(r.scores.length,r.evaluated);
+      if (mode==='multi') {
+        const review=await verify(rt,snap,r,{bond:'',cap:'any'});
+        assert.equal(review.seeds,6);
+        assert.ok(Number.isFinite(review.results.baseline.layers));
+        assert.ok(Number.isFinite(review.results.guard.leaks));
+      }
       await assert.rejects(analyze(rt,{...snap,isSelf:false}),/仅对本席/);
       await assert.rejects(analyze(rt,{...snap,waveActions:[]}),/波次/);
     }
