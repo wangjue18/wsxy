@@ -14,6 +14,41 @@ import {OVERLAY_RUN_SCHEMA,nextOverlay} from '../tactics/overlay-live.js';
 const root=dirname(fileURLToPath(import.meta.url));
 const exporterPath=fileURLToPath(new URL('../tactics/exporter.cjs',import.meta.url));
 let win,store;
+// Live 单独启动时会把 WYX 作为隐藏伴随进程拉起；--auto-follow 让它无需用户点按钮即可进入后台推演。
+const startedWithAutoFollow=process.argv.includes('--auto-follow');
+let autoFollowWanted=startedWithAutoFollow,autoFollowStarter=null,autoParentWatchdog=null,autoFollowPageReady=false;
+function startAutoParentWatchdog(argv=process.argv){
+  if(autoParentWatchdog){clearInterval(autoParentWatchdog);autoParentWatchdog=null;}
+  const arg=argv.find(v=>typeof v==='string'&&v.startsWith('--parent-pid='));
+  const parentPid=Number(arg?.slice('--parent-pid='.length));
+  if(!Number.isInteger(parentPid)||parentPid<=0)return;
+  autoParentWatchdog=setInterval(()=>{
+    try{process.kill(parentPid,0);}catch{
+      if(autoParentWatchdog){clearInterval(autoParentWatchdog);autoParentWatchdog=null;}
+      app.quit();
+    }
+  },2000);
+  autoParentWatchdog.unref?.();
+}
+const gotInstanceLock=app.requestSingleInstanceLock();
+if(!gotInstanceLock){
+  app.quit();
+}else{
+  app.on('second-instance',(_event,argv)=>{
+    if(Array.isArray(argv)&&argv.includes('--auto-follow')){
+      autoFollowWanted=true;
+      startAutoParentWatchdog(argv);
+      autoFollowStarter?.();
+      return;
+    }
+    if(autoParentWatchdog){clearInterval(autoParentWatchdog);autoParentWatchdog=null;}
+    if(!win||win.isDestroyed())return;
+    if(win.isMinimized())win.restore();
+    win.show();
+    win.focus();
+  });
+  if(startedWithAutoFollow)startAutoParentWatchdog();
+}
 const MAX_BYTES=64*1024*1024;
 // 局内悬浮窗桥：Arknights Live 只读取这一份小快照，不反向修改推演状态。
 // 共用 WSYX 的 ~/.wsyx 状态目录，重算请求通过同目录的 request 文件发回本进程。
@@ -45,9 +80,10 @@ function handler(channel,fn){
   });
 }
 app.whenReady().then(()=>{
+  if(!gotInstanceLock)return;
   publishOverlay({type:'opening',follow:false});
   store=new Store(join(app.getPath('userData'),'workspace'));
-  win=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:540,
+  win=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:540,show:!startedWithAutoFollow,
     title:'WSYX · 作战工作台',backgroundColor:'#101722',
     webPreferences:{preload:join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -104,6 +140,22 @@ app.whenReady().then(()=>{
     publishOverlay(m);
     if (!win.isDestroyed()) win.webContents.send('tactics-event',m);
   });
+  const startAutoFollow=async()=>{
+    if(!autoFollowWanted||!autoFollowPageReady||session.child?.connected)return;
+    try{
+      const location=resolveLiveLocation({configured:undefined,isPackaged:app.isPackaged});
+      if(!location)throw Error('内置 Arknights Live 推演引擎缺失，请重新安装 WYX');
+      await session.open(location,null,true);
+    }catch(err){
+      autoFollowWanted=false;
+      const message=err?.message||String(err);
+      publishOverlay({type:'error',message});
+      if(autoFollowPageReady&&!win.isDestroyed())win.webContents.send('tactics-event',{type:'error',message});
+    }
+  };
+  autoFollowStarter=()=>{void startAutoFollow();};
+  win.webContents.on('did-finish-load',()=>{autoFollowPageReady=true;autoFollowStarter?.();});
+  win.webContents.on('did-start-loading',()=>{autoFollowPageReady=false;});
   const stopOverlay=()=>publishOverlay({type:'opening',follow:false});
   win.on('closed',()=>{session.close();stopOverlay();});
   win.webContents.on('did-start-loading',()=>{session.close();stopOverlay();});
