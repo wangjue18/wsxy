@@ -30,6 +30,10 @@ function capture(engine) {
     options: s.options?.slice() || [],
     commandChoices: (s.commandChoices || []).map(x => x.name),
     inventory: s.beq.map(x => ({ id:x.id, name:x.full || x.n, advanced:x.gold })),
+    support:(s.assistances||[]).filter(a=>a.round<round && a.status==='settled' && a.hasSettlement)
+      .map(a=>({round:a.round,players:a.players.filter(p=>p.seat===seat)
+        .map(({seat,leaks,caught,finalLeaks,timeoutLeaks})=>({seat,leaks,caught,finalLeaks,timeoutLeaks})),
+        status:a.status,hasSettlement:true})),
     teammates:s.players.filter(p=>p.seat!==seat).map(p=>({
       seat:p.seat, hp:p.hp,
       counts:Object.fromEntries(p.covenants.map(b=>[b.id,b.count]))

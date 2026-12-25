@@ -13,6 +13,10 @@ export function checkEntry(e) {
         w.enemies.some(x=>!label(x?.name) || !Number.isSafeInteger(x.count) || x.count<1) ||
         w.actions.some(a=>!label(a?.id) || !Number.isSafeInteger(a.index) || !Number.isSafeInteger(a.count)))))
     throw Error('波次计划格式错误');
+  if (e.support!==undefined && (!list(e.support,13) || e.support.some(a=>!a ||
+      !Number.isInteger(a.round) || a.round<1 || a.round>=e.round || !list(a.players,1) ||
+      a.players.some(p=>p?.seat!==e.seat || ![p.leaks,p.caught,p.finalLeaks,p.timeoutLeaks]
+        .every(n=>Number.isSafeInteger(n) && n>=0))))) throw Error('协防历史格式错误');
   const s=e.snapshot;
   if (s && (s.gameVersion!==e.gameVersion || s.seat!==e.seat || !s.isSelf || s.phase!=='prep' ||
       s.round!==e.round || s.currentRound!==e.round || s.isFutureWave || s.actualBattle ||

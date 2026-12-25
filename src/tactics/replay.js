@@ -1,3 +1,4 @@
+import {settlement} from './review.js';
 import { capture } from './snapshot.cjs';
 import { effects, effectName } from './forecast.js';
 import { replayEngine } from './runtime.js';
@@ -68,6 +69,9 @@ export function timeline(paths, file) {
     }
     rounds.set(entry.round,{entry,time:f.t});
     prev=entry;
+  }
+  for (const row of rounds.values()) {
+    row.review=settlement(engine.current,row.entry.round,row.entry.seat);
   }
   rows.push(...rounds.values());
   if (!rows.length) throw Error('回放中没有可用的本席休整期');

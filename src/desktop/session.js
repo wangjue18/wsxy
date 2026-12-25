@@ -11,7 +11,12 @@ export class Session {
   close() {
     const child=this.child;
     this.child=null;
-    child?.kill();
+    if (child?.connected) {
+      child.disconnect();
+      const timeout=setTimeout(()=>child.kill(),2500);
+      timeout.unref();
+      child.once('exit',()=>clearTimeout(timeout));
+    } else child?.kill();
   }
   async open(location,file,follow) {
     if (!location) throw Error('请先在模块管理选择可信的 arknights-live.exe');
@@ -41,7 +46,7 @@ export class Session {
   command(type,{index,revision,profile,locked=[],target,bond,cap}={}) {
     if (type==='close') return this.close();
     if (!this.child?.connected) throw Error('请重新打开回放或实时数据');
-    if (!['select','run','cancel','reveal','audit','verify'].includes(type) ||
+    if (!['select','run','cancel','reveal','audit','verify','review','boss','stopBoss'].includes(type) ||
         (type==='verify' && (typeof bond!=='string' || bond.length>120 || !riskCaps.includes(cap))) ||
         (type==='select' && (!Number.isInteger(index) || index<0 || index>620)) ||
         (type==='run' && ((target!==undefined && (!Number.isInteger(target)||target<1||target>13)) || !['quick','normal','deep'].includes(profile) ||

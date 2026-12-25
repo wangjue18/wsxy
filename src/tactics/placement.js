@@ -1,3 +1,4 @@
+import {afterSupport} from './review.js';
 // Positions use Live's own x (up), y (right), dir=0/1/2/3. Identity is always the entity UID.
 const cell = p => p.x + ',' + p.y;
 const signature = board => board.map(p => [p.uid, p.x, p.y, p.dir].join(':')).join('|');
@@ -98,7 +99,8 @@ export function scoreRuns(runs) {
     }
   }
   const n = runs.length;
-  return { leaks:leaks/n, layers:layers/n, worst, clear:clear/n,
+  const remaining=afterSupport(runs[0].support,runs.map(r=>r.leaks));
+  return { ...(remaining===null?{}:{remaining}),leaks:leaks/n, layers:layers/n, worst, clear:clear/n,
     byBond:Object.fromEntries([...gains].map(([id,v]) => [id,v/n])) };
 }
 

@@ -171,7 +171,7 @@ function battleEvaluator(runtime,snapshot,original,base) {
         const p = r.result?.perPlayer?.[playerId];
         assert(!r.crashed && !r.errors?.length && p && Array.isArray(p.leaked) && p.layerGains,
           '推演未正常结算，不参与排名');
-        return { leaks:p.leaked.filter(l=>l && l.counted !== false).length, gains:p.layerGains };
+        return { support:snapshot.support,leaks:p.leaked.filter(l=>l && l.counted !== false).length, gains:p.layerGains };
       });
     } catch(e) {
       cancel();

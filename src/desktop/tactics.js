@@ -56,6 +56,7 @@ function resultPanel(label,score,result,view,style) {
   const panel=group('card assessment '+style,el('h2',label),metrics(score),
     el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
     boardView(score.board,view.summons,result.tiles,base));
+  if (score.remaining!=null) panel.append(el('p','协防情景下平均剩余 '+num(score.remaining)+' 只'));
   if (result.bond) {
     const label=view.ctx.bondNames[result.bond]||result.bond;
     panel.append(el('p',label+' 平均新增 '+num(targetGain(score,result.bond))+' 层，较原位 '+
@@ -79,6 +80,8 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (view.support.length) box.append(el('p','协防情景 · 假设队友能接住此前各轮为本席接住的数量，逐场估算剩余。原位平均剩余 '+
+    num(baseline.remaining)+' 只。样本 '+view.support.map(x=>'R'+x.round+' 接住 '+x.caught+'/'+x.leaks).join('、')+'。不计入排名。'));
   if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 沿用当前阵容，不含未来养成、悬赏及临时增援。','tip'));
   if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
@@ -131,11 +134,12 @@ function searchPanel(raw,view,verify) {
     if (!results.stack) labels.guard='两项目标同解';
     const table=el('table'), head=el('tr');
     const goal=filters.bond ? (view.ctx.bondNames[filters.bond]||filters.bond)+'叠层' : '总叠层';
-    for (const label of ['独立复测','平均漏怪','最多漏怪','零漏占比',goal]) head.append(el('th',label));
+    const support=view.support.length>0;
+    for (const label of ['独立复测','平均漏怪','最多漏怪','零漏占比',goal,...(support?['协防后估算']:[])]) head.append(el('th',label));
     table.append(head);
     for (const [key,row] of Object.entries(results)) {
       const tr=el('tr');
-      for (const v of [labels[key],num(row.leaks),row.worst,pct(row.clear),num(targetGain(row,filters.bond))]) tr.append(el('td',v));
+      for (const v of [labels[key],num(row.leaks),row.worst,pct(row.clear),num(targetGain(row,filters.bond)),...(support?[num(row.remaining)]:[])]) tr.append(el('td',v));
       table.append(tr);
     }
     const winner=results.stack||results.guard;
@@ -286,6 +290,44 @@ function forecasts(view,command) {
     }};
 }
 
+function reviewPanel(view,send) {
+  const box=group(''),actual=group(''),report=group('');
+  const number=v=>Number.isFinite(v)?num(v):'未知';
+  const run=btn('首领战复盘推演',()=>{
+    run.disabled=true;stop.hidden=false;
+    report.replaceChildren(el('p','正在模拟共享血池战斗…'));
+    send('boss');
+  });
+  const stop=btn('停止首领推演',()=>send('stopBoss'));
+  stop.hidden=true;
+  if (view.hasReview) box.append(btn('揭晓本轮实战统计',()=>send('review')),actual);
+  if (view.bossReady) box.append(run,stop,
+    el('p','按回放分组和实战血池联算 3 次，使用事后信息，仅供复盘。'),report);
+  else if (view.round>=14 && !view.follow && !view.effect)
+    box.append(el('p','首领联算需要通过 WSYX_LIVE_ROOT 指定含评测脚本的 Live 源码构建。'));
+  return {box,
+    settled({review:r}) {
+      if (r.kind==='assist') {
+        actual.replaceChildren(el('p','R'+view.round+' 协防 · '+(r.status==='settled'?'已结算':'记录不完整')+
+          '　全队漏出 '+r.total+'，接住 '+r.caught+'　'+r.defenders.map(d=>d.seat+'P 接住 '+d.caught).join('、')),
+          el('p','本席漏出 '+r.leaks+'，获救 '+r.saved+'，进入蓝门 '+r.final+'，超时 '+r.timeout));
+      } else {
+        actual.replaceChildren(el('p','R'+view.round+' 首领血池 '+number(r.hp)+' · '+
+          (r.defeated==null?'未结算':r.defeated?'已击杀':'未击杀')+(r.partial?' · 记录不完整':'')),
+          el('p','实战伤害　'+r.players.map(p=>p.seat+'P '+number(p.damage)+' ('+p.source+')').join('　')));
+      }
+    },
+    bossReport({fight:f,message}) {
+      run.disabled=false;stop.hidden=true;
+      if (!f) return report.replaceChildren(el('p',message,'tip'));
+      report.replaceChildren(el('strong','R'+f.round+' '+f.name),
+        el('p','实战时长 '+number(f.real)+' 秒 · 模拟击杀用时 '+number(f.simulated)+' 秒 · 样本击杀率 '+number(f.rate)+'%'),
+        el('p','按实战时长截取的模拟平均伤害　'+f.players.map(p=>p.seat+'P '+number(p.damage)).join('　')));
+      if (f.caps) report.append(el('p','部分推演达到执行上限，结果可能截断。','tip'));
+    }
+  };
+}
+
 function wavePanel(view) {
   const box=group('card');
   const details=el('details');
@@ -386,6 +428,7 @@ export function createTactics(api,message,getState=()=>({})) {
     let search;
     const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();search?.bondOptions();});
     const fc=forecasts(view,send);
+    const review=reviewPanel(view,send);
     const a=btn('三目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
     function switchTab(key) {
       tab=key;
@@ -393,12 +436,12 @@ export function createTactics(api,message,getState=()=>({})) {
       pane.hidden=tab!=='battle'; fc.box.hidden=tab!=='forecast';
     }
     const info=el('small',(follow?'实时 · ':'')+'第 '+round+' 回合 · '+seat+'P · '+(ctx.level??'—')+' 本 · '+gameVersion);
-    body.replaceChildren(group('segments',a,b,info),wavePanel(view),panel,pane,fc.box);
+    body.replaceChildren(group('segments',a,b,info),wavePanel(view),panel,review.box,pane,fc.box);
     if (!follow) tab=view.effect || !board.length ? 'forecast' : 'battle';
     switchTab(tab);
     if (!board.length) {
-      pane.append(group('card',el('h2','当前局面无法推演'),el('p','需要本席普通回合的战前阵容、地图及波次。首领回合暂不支持自动摆位。')));
-      return {observed:fc.observed,audit:fc.audit};
+      if (round<14) pane.append(group('card',el('h2','当前局面无法推演'),el('p','需要本席普通回合的战前阵容、地图及波次。首领回合暂不支持自动摆位。')));
+      return {observed:fc.observed,audit:fc.audit,settled:review.settled,bossReport:review.bossReport};
     }
     const locks=new Set();
     const choose=select('推演档位',Object.entries(profiles).map(([key,p])=>[key,
@@ -429,7 +472,7 @@ export function createTactics(api,message,getState=()=>({})) {
     }
     const busy=on=>{run.disabled=on;cancel.hidden=!on;};
     return {
-      observed:fc.observed,audit:fc.audit,
+      observed:fc.observed,audit:fc.audit,settled:review.settled,bossReport:review.bossReport,
       progress(m) {
         busy(true);
         const bar=el('progress'); bar.max=m.limit; bar.value=m.done;

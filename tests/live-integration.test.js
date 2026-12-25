@@ -1,3 +1,6 @@
+import {simulateBoss} from '../src/tactics/boss.js';
+import {readFileSync} from 'node:fs';
+import {recordId} from '../src/core/record.js';
 import {prepareWaves,battleSnapshot} from '../src/tactics/waves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,6 +60,13 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
         assert.ok(prepareWaves(rounds[0].entry).tips.some(t=>t.reason.includes("胄")));
         const future=await analyze(rt,battleSnapshot(selected.entry,9),{profile:"quick",locked:snap.board.map(u=>u.uid)});
         assert.equal(future.evaluated,1);
+        assert.equal(rounds[7].review.kind,"assist");
+        assert.equal(rounds[7].entry.support.length,2);
+        assert.equal(rounds[13].review.kind,"boss");
+        assert.ok(!Object.hasOwn(rounds[7].entry,"review"));
+        const fights=await simulateBoss(paths,file,recordId("arknights-live",readFileSync(file,"utf8")));
+        assert.deepEqual(fights.map(f=>f.round),[14,15]);
+        assert.ok(fights.every(f=>f.real>0 && f.players.length>0));
         const review=await verify(rt,snap,r,{bond:'',cap:'any'});
         assert.equal(review.seeds,6);
         assert.ok(Number.isFinite(review.results.baseline.layers));

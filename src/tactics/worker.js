@@ -1,3 +1,5 @@
+import {simulateBoss,supportsBoss} from './boss.js';
+import {supportHistory} from './review.js';
 import {prepareWaves,battleSnapshot} from './waves.js';
 import { readFileSync } from 'node:fs';
 import { recordId } from '../core/record.js';
@@ -17,7 +19,21 @@ const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
 const runtimes=new Map();
 
-let simulated;
+let simulated, replayFile, sourceId, bossReports, bossJob;
+async function reviewBoss() {
+  if (timer || !replayFile || current.effect || current.entry.round<14 || bossJob) return;
+  const controller=bossJob=new AbortController();
+  const {round,gameVersion}=current.entry;
+  try {
+    const reports=bossReports ?? await simulateBoss(paths,replayFile,sourceId,controller.signal);
+    if (controller.signal.aborted) return;
+    bossReports=reports;
+    const fight=reports.find(f=>f.round===round && f.version===gameVersion);
+    send('bossReport',fight?{fight}:{message:'缺少完整的首领分组、结算或开局记录'});
+  } catch(err) {
+    if (!controller.signal.aborted) send('bossReport',{message:err.message});
+  } finally {if (bossJob===controller) bossJob=null;}
+}
 async function simulate(target) {
   cancel();
   lastSearch=null;
@@ -26,7 +42,7 @@ async function simulate(target) {
   const progress=stats=>{if (!signal.aborted) send('progress',stats);};
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
-    simulated=battleSnapshot(current.entry,target);
+    simulated={...battleSnapshot(current.entry,target),support:current.support};
     const result=await analyze(runtime,simulated,{profile,locked:locks,signal,progress});
     if (!signal.aborted) {result.targetRound=simulated.round;lastSearch=result;send('result',{result});}
   } catch (err) {
@@ -50,6 +66,7 @@ async function select(index) {
   const row=rows[index];
   if (!row) throw Error('局面不存在');
   cancel();
+  bossJob?.abort(); bossJob=null;
   lastSearch=null; current=null;
   const job=++revision;
   selected=index;
@@ -62,12 +79,13 @@ async function select(index) {
   const {round,seat,gameVersion,options,commandChoices,inventory}=entry;
   const {effect,uid,advanced,outcome}=row;
   runtime=rt;
-  current=row;
+  const support=supportHistory(entry.support,seat,round);
+  current={...row,support};
   locks=[];
   const board=entry.snapshot?.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{...prepareWaves(entry),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
+  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();
@@ -102,7 +120,8 @@ async function handle(msg) {
       timer=setInterval(poll,500);
       return;
     }
-    const sourceId=recordId('arknights-live',readFileSync(msg.file,'utf8'));
+    replayFile=msg.file;
+    sourceId=recordId('arknights-live',readFileSync(msg.file,'utf8'));
     rows=timeline(paths,msg.file);
     const best=rows.findIndex(row=>!row.effect && canBattle(row.entry));
     send('index',{sourceId,items:describe(rows),index:Math.max(0,best)});
@@ -110,6 +129,9 @@ async function handle(msg) {
   }
   if (msg.type==='select' && !timer && Number.isInteger(msg.index)) return select(msg.index);
   if (!current || revision!==msg.revision) return;
+  if (msg.type==='review' && !timer && current.review) return send('settled',{review:current.review});
+  if (msg.type==='boss') return reviewBoss();
+  if (msg.type==='stopBoss') {bossJob?.abort();bossJob=null;return send('bossReport',{message:'已取消'});}
   if (msg.type==='reveal' && current.outcome?.length) {
     const prediction=forecast(current.effect,makeContext(runtime,current.entry),current.uid,!!current.advanced);
     send('observed',{values:current.outcome,prediction,comparison:compareForecast(prediction,current.outcome)});
@@ -129,4 +151,9 @@ async function handle(msg) {
   }
 }
 process.on('message',msg=>handle(msg).catch(err=>send('error',{message:err.message})));
-process.on('disconnect',()=>process.exit(0));
+process.on('disconnect',()=>{
+  cancel();
+  if (!bossJob) process.exit(0);
+  bossJob.abort();
+  setTimeout(()=>process.exit(0),1000);
+});
