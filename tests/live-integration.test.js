@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { forecast } from '../src/tactics/forecast.js';
+import { checkEntry } from '../src/tactics/feed.js';
+import { layout,loadRuntime,makeContext,analyze } from '../src/tactics/runtime.js';
+import { timeline } from '../src/tactics/replay.js';
+
+// Opt-in. The upstream source checkout, its data and its fixtures stay outside this repository.
+const root=process.env.WSYX_TEST_LIVE;
+test('Live v0.3.1 single and multi preparation views, pre-use predictions and battle simulation',
+  {skip:!root,timeout:300000},async t=>{
+    const paths=layout(root);
+    const rt=await loadRuntime(paths,'V3_1_1');
+    t.after(()=>rt.close());
+    for (const mode of ['single','multi']) {
+      const file=join(root,'scripts','fixtures','records','fixture-v3_1_1-'+mode+'-full.jsonl');
+      const rows=timeline(paths,file);
+      const rounds=rows.filter(row=>!row.effect);
+      assert.equal(rounds.length,15);
+      const events=rows.filter(row=>row.effect);
+      assert.equal(events.length,21);
+      for (const {entry,uid,effect,outcome,advanced} of events) {
+        assert.ok(outcome.length>0);
+        const ctx=makeContext(rt,checkEntry(entry));
+        const pred=forecast(effect,ctx,uid,advanced);
+        if (pred.status==='certain' || pred.status==='conditional') {
+          assert.deepEqual(pred.values.toSorted(),outcome.toSorted());
+        }
+        if (effect==='拟态物质') assert.equal(pred.status,'certain');
+        // Consecutive merges can leave the previous (already public) offer on screen.
+        if (effect==='三连发现') {
+          assert.equal(outcome.length,3);
+          assert.notDeepEqual(entry.options,outcome);
+        }
+        assert.equal(Object.hasOwn(ctx,'outcome'),false);
+      }
+      const selected=rounds.find(row=>row.entry.round===(mode==='single'?3:8));
+      const snap=checkEntry(selected.entry).snapshot;
+      const r=await analyze(rt,snap,{profile:'quick'});
+      assert.equal(r.evaluated,12); assert.equal(r.seeds,2);
+      assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
+      assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
+      await assert.rejects(analyze(rt,{...snap,isSelf:false}),/仅对本席/);
+      await assert.rejects(analyze(rt,{...snap,waveActions:[]}),/波次/);
+    }
+  });

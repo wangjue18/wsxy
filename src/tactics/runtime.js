@@ -1,0 +1,200 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import { availableParallelism } from 'node:os';
+import { recommend } from './placement.js';
+
+const require = createRequire(import.meta.url);
+const readJson = file => JSON.parse(readFileSync(file,'utf8'));
+const assert = (ok, message) => { if (!ok) throw Error(message); };
+const importFile = path => import(pathToFileURL(path).href);
+const own = (obj,key) => obj && Object.hasOwn(obj,key) ? obj[key] : undefined;
+
+export function layout(location) {
+  assert(location, '请先在模块管理选择可信的 arknights-live.exe');
+  const base = resolve(location);
+  const root = base.toLowerCase().endsWith('.exe') ? join(dirname(base),'resources') : base;
+  const app = existsSync(join(root,'app','dist','engine','engine.js')) ? join(root,'app') : root;
+  const sim = join(root,'vendor','stronghold-sim');
+  const builder = join(root,'scripts','sim-spec-builder.mjs');
+  assert(existsSync(builder) && existsSync(join(sim,'server','match','board.js')) &&
+    existsSync(join(app,'data','versions.json')), '请使用含推演引擎的完整 Arknights Live v0.3.1 目录');
+  return { root, app, sim, builder };
+}
+
+export function replayEngine(paths, file) {
+  const load = name => require(join(paths.app, 'dist','engine',name+'.js'));
+  const { readRecord } = load('record');
+  const { LiveEngine } = load('engine');
+  const { loadChessData } = load('chess');
+  const { resolveChessData } = load('version');
+  const record = readRecord(file);
+  assert(record.header?.schema === 1 && record.header.app?.startsWith('arknights-live/') &&
+    Number.isInteger(record.header.seat) && record.header.seat >= 1 && record.header.seat <= 4 &&
+    record.frames?.length, '需要带有本席信息的 Arknights Live JSONL 回放');
+  const data = resolveChessData(loadChessData(paths.app), record);
+  return { engine:new LiveEngine(data,record.header.seat,true), frames:record.frames };
+}
+
+function commandPool(runtime, snapshot, gd, cards) {
+  if (!snapshot?.bandId || !snapshot.commandEffectId || !gd.band(snapshot.bandId)) return [];
+  const id = snapshot.commandEffectId;
+  const player = {
+    gd, bandId:snapshot.bandId, command:{bandId:snapshot.bandId, currentEffectId:id, records:{[id]:{used:0,round:snapshot.round}}},
+    shop:{level:snapshot.shopLevel}, stats:{gold:snapshot.totalSpent ?? 0},
+    bonds:Object.fromEntries((snapshot.bonds || []).map(b=>[b.id,b])),
+    m:{round:snapshot.round,phase:runtime.phase.PREP,nextUid:()=>1,bondPlayable:b=>cards.some(c=>c.bonds.includes(b))},
+    dirty() {}
+  };
+  // Ask the local simulator for its eligible set before shuffling. Server weights are unknown.
+  let options = [];
+  runtime.openDraft(player,'skill_change_1',{rng:{shuffle(list){ options=list; return list.slice(); }}});
+  return options.map(row => row.desc?.match(/【([^】]+)】/)?.[1] || row.effectId);
+}
+
+export async function loadRuntime(paths, version) {
+  assert(['V3_1','V3_1_1'].includes(version), '未验证的数据版本，请核对 Live 回放和推演引擎');
+  const fromSim = p => importFile(join(paths.sim,p));
+  const [builder,board,commands,constants] = await Promise.all([
+    importFile(paths.builder),fromSim('server/match/board.js'),fromSim('server/match/bandCommands.js'),
+    fromSim('shared/constants.js')
+  ]);
+  const mods = await builder.loadSimModules(paths.sim);
+  const spVersion = builder.versionToSpId(version);
+  const raw = mods.getVersionData(spVersion);
+  assert(raw.config && raw.chess && raw.stages && raw.items && raw.waves, '推演数据缺失');
+  const charNames = readJson(join(paths.app, 'data','char-names.zh_CN.json'));
+  const ctx = { spVersion, raw, ds:new mods.DataSource(raw,null), gds:new Map() };
+  const spec = builder.createSpecBuilder(mods);
+  let pool;
+  return {
+    version, raw, ctx, spec, board, charNames,
+    phase:constants.PHASE, openDraft:commands.openSkillChangeDraft,
+    get pool() {
+      return pool ??= new mods.SimulationPool({data:raw,size:Math.max(1,Math.min(4,availableParallelism()-1)),timeoutMs:45000});
+    },
+    close:async()=>{ await pool?.close(); pool = null; }
+  };
+}
+
+function asCard(runtime, rec, loadout) {
+  const charId = loadout?.charId || rec.charId;
+  const name = rec.isDiy || loadout?.charType === 1 ? own(runtime.charNames,charId) : rec.name;
+  if (!name) return null;
+  return { id:rec.chessId, baseId:rec.baseId || rec.chessId, name, charId,
+    tier:rec.tier, bonds:loadout?.bondList?.length ? loadout.bondList : rec.bonds || [],
+    elite:!!rec.isGolden, diy:!!rec.isDiy };
+}
+
+export function makeContext(runtime, entry) {
+  const { raw } = runtime;
+  const snap = entry.snapshot;
+  const version = snap?.gameVersion || entry.gameVersion;
+  assert(version === runtime.version, '局面与游戏数据版本不匹配');
+  const mode = snap?.modeId || entry.modeId;
+  const level = Object.hasOwn(entry,'term') ? entry.term : snap?.shopLevel;
+  const {gd,modeFallback} = runtime.spec.getGameData(runtime.ctx,mode);
+  const stock = new Map((entry.stock || []).map(row => [row.chessId,row]));
+  const banned = new Map((entry.activeBans || []).map(b=>[b.id,new Set(b.keep)]));
+  const cards = [];
+  const index = new Map();
+  for (const rec of Object.values(raw.chess)) {
+    index.set(rec.identifier,rec);
+    if (rec.isGolden || rec.isHidden || (!rec.visible && !rec.isDiy)) continue;
+    const ld = stock.get(rec.chessId);
+    if (rec.isDiy && !ld?.charId) continue;
+    if (stock.size && !ld) continue;
+    if (!stock.size && rec.bonds.some(b=>banned.has(b)&&!banned.get(b).has(rec.name))) continue;
+    const card = asCard(runtime,rec,ld);
+    if (card) cards.push(card);
+  }
+  const units = [];
+  const roster = snap ? [...snap.board,...(snap.bench||[])] : (entry.visible || []);
+  for (const u of roster) {
+    const rec = u.chessId ? own(raw.chess,u.chessId) : index.get(u.code);
+    if (!rec) continue;
+    const card = asCard(runtime,rec,u.loadout || stock.get(rec.baseId));
+    if (card) units.push({...card,uid:u.uid,name:u.name||card.name});
+  }
+  const items = Object.values(gd.shopItemsByTier).flat().map(id=>raw.items[id])
+    .map(({name,tier})=>({name,tier}));
+  let commands = [], warning = '';
+  try { commands=commandPool(runtime, snap, gd, cards); }
+  catch { warning='指令候选不完整'; }
+  const bondNames = Object.fromEntries(Object.entries(raw.bonds).map(([k,v])=>[k,v.name]));
+  return {
+    level, cards, items, units, bondNames, commands,
+    shop:entry.shop, offerOpen:entry.offerOpen,
+    teammates:entry.teammates || [], inventory:entry.inventory || [],
+    reward:gd.rewardOffer(), slots:modeFallback ? null : gd.shopSlots(level),
+    rosterKnown:stock.size > 0 && !!entry.activeBans && !modeFallback, itemPoolKnown:!modeFallback,
+    stockVerified:false, warning
+  };
+}
+
+function build(runtime,snapshot) {
+  const { spec,ctx,raw } = runtime;
+  assert(snapshot && snapshot.isSelf && snapshot.phase === 'prep' && !snapshot.isFutureWave &&
+    snapshot.round === snapshot.currentRound && snapshot.gameVersion === runtime.version,
+    '仅对本席当前普通回合的休整期做推演');
+  assert(Array.isArray(snapshot.board) && snapshot.board.length && snapshot.board.length <= 36, '没有有效上阵干员');
+  assert(own(raw.stages,snapshot.mapId) && own(raw.config.modes,snapshot.modeId),'地图或难度未知');
+  assert(snapshot.waveActions?.length && snapshot.waveActions.length <= 160 &&
+    snapshot.waveActions.every(a=>Number.isInteger(a.index) && a.index >= 0 &&
+      Number.isInteger(a.count) && a.count >= 1 && a.count <= 500 && own(raw.enemies,a.id)), '波次或敌人信息不完整');
+  assert(snapshot.board.every(u=>own(raw.chess,u.chessId) && (u.items || []).every(id=>own(raw.items,id))),
+    '阵容或装备数据不完整');
+  const result = spec.buildSpecFromSnapshot(snapshot,ctx);
+  const { unitMetaByUid, waveObj, spec:input } = result;
+  assert(!result.modeFallback && unitMetaByUid.size === snapshot.board.length &&
+    waveObj.actions.length === snapshot.waveActions.length, '推演引擎跳过了未知干员或波次，已停止比较');
+  assert(input.players[0].units.filter(x=>x.kind==='token').length === (snapshot.summons||[]).length,
+    '召唤物无法完整还原');
+  return result;
+}
+
+export async function analyze(runtime, snapshot, {profile, locked=[], signal, progress}={}) {
+  const base = build(runtime,snapshot);
+  const { board:rules,raw } = runtime;
+  const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
+    deviceOverrides:base.spec.players[0].deviceOverrides, tileOverrides:base.spec.players[0].tileOverrides
+  });
+  const offset = rules.BOARD_ROWS_ABOVE_BOSS;
+  const legal = new Map(), pins = new Set(locked);
+  for (const unit of snapshot.board) {
+    const body = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts)?.def?.raw;
+    assert(body?.position,'无法确认干员的部署类型');
+    const positions = rules.legalTiles(map, rules.positionClass(body));
+    legal.set(unit.uid,positions.map(([r,c])=>({x:r-offset,y:c})));
+    if (unit.locked) pins.add(unit.uid);
+  }
+  const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
+  const evaluate = async (board,seeds,abort) => {
+    const current = board === compact ? base : build(runtime,{
+      ...snapshot, board:board.map((p,i)=>({...snapshot.board[i],x:p.x,y:p.y,dir:p.dir}))
+    });
+    const {spec,playerId} = current;
+    const handles = seeds.map(i=>runtime.pool.submit('battle',{
+      spec:{ ...spec, seed:i*1009 + snapshot.round*37 + snapshot.seat }, players:[playerId]
+    }));
+    const cancel = () => { for (const h of handles) h.cancel(); };
+    abort?.addEventListener('abort',cancel,{once:true});
+    try {
+      const runs = await Promise.all(handles.map(h=>h.promise));
+      return runs.map(r=>{
+        const p = r.result?.perPlayer?.[playerId];
+        assert(!r.crashed && !r.errors?.length && p && Array.isArray(p.leaked) && p.layerGains,
+          '推演未正常结算，不参与排名');
+        return { leaks:p.leaked.filter(l=>l && l.counted !== false).length, gains:p.layerGains };
+      });
+    } catch(e) {
+      cancel();
+      throw e;
+    } finally { abort?.removeEventListener('abort',cancel); }
+  };
+  const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
+    evaluate,profile,signal,progress});
+  return { ...result, assumptions:base.assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,
+    tiles:[...map].map(([key,type])=>{const [row,y]=key.split(',').map(Number); return {x:row-offset,y,type};}) };
+}

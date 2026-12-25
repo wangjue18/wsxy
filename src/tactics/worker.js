@@ -1,0 +1,102 @@
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { layout, loadRuntime, makeContext, analyze } from './runtime.js';
+import { checkEntry, readFeed } from './feed.js';
+import { timeline, describe } from './replay.js';
+import { profiles } from './placement.js';
+
+let paths, rows=[], current, runtime, active, timer, fingerprint, notice;
+let profile='quick', revision=0, selected=0, locks=[];
+const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
+const cancel = ()=>{ active?.abort(); active=null; };
+const canBattle = entry=>!!entry.snapshot?.board.length;
+const runtimes=new Map();
+
+async function simulate() {
+  cancel();
+  if (!current || !canBattle(current.entry)) return;
+  const controller=active=new AbortController(), signal=controller.signal;
+  const progress=stats=>{if (!signal.aborted) send('progress',stats);};
+  progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
+  try {
+    const result=await analyze(runtime,current.entry.snapshot,{profile,locked:locks,signal,progress});
+    if (!signal.aborted) send('result',{result});
+  } catch (err) {
+    if (!signal.aborted) send('failure',{message:err.message});
+  } finally { if (active===controller) active=null; }
+}
+
+async function select(index) {
+  const row=rows[index];
+  if (!row) throw Error('局面不存在');
+  cancel();
+  current=null;
+  const job=++revision;
+  selected=index;
+  const entry=checkEntry(row.entry);
+  send('loading',{index});
+  if (!runtimes.has(entry.gameVersion)) runtimes.set(entry.gameVersion,loadRuntime(paths,entry.gameVersion));
+  const rt=await runtimes.get(entry.gameVersion);
+  if (revision!==job) return;
+  const ctx=makeContext(rt,entry);
+  const {round,seat,gameVersion,options,commandChoices,inventory}=entry;
+  const {effect,uid,advanced,outcome}=row;
+  runtime=rt;
+  current=row;
+  locks=[];
+  const board=entry.snapshot?.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir})) || [];
+  const summons=entry.snapshot?.summons || [];
+  const pinned=summons.map(s=>s.ownerUid);
+  send('view',{index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
+    hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
+  // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
+  if (!effect && canBattle(entry)) await simulate();
+}
+
+function clearFeed(message) {
+  if (notice===message) return;
+  notice=message;
+  cancel();
+  revision++;
+  current=null; rows=[]; fingerprint=null;
+  send('waiting',{message});
+}
+function poll() {
+  try {
+    const {session,entry}=readFeed(join(homedir(),'.wsyx','current.json'));
+    if (!entry) return clearFeed('等待本席进入休整期');
+    const key=JSON.stringify([session,entry]);
+    if (fingerprint===key) return;
+    fingerprint=key; notice=null;
+    rows=[{entry}];
+    select(0).catch(err=>{if (fingerprint===key) clearFeed(err.message);});
+  } catch (err) {
+    clearFeed(err.code==='ENOENT'?'等待 Live 源码版导出局面，请先配置实时桥接':err.message);
+  }
+}
+async function handle(msg) {
+  if (msg.type==='open') {
+    paths=layout(msg.location);
+    if (msg.follow) {
+      poll();
+      timer=setInterval(poll,500);
+      return;
+    }
+    rows=timeline(paths,msg.file);
+    const best=rows.findIndex(row=>!row.effect && canBattle(row.entry));
+    send('index',{items:describe(rows),index:Math.max(0,best)});
+    return select(Math.max(0,best));
+  }
+  if (msg.type==='select' && !timer && Number.isInteger(msg.index)) return select(msg.index);
+  if (!current || revision!==msg.revision) return;
+  if (msg.type==='reveal' && current.outcome?.length) send('observed',{values:current.outcome});
+  if (msg.type==='cancel') { cancel(); send('stopped'); }
+  if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
+    profile=msg.profile;
+    const ids=new Set(current.entry.snapshot?.board.map(u=>u.uid));
+    locks=msg.locked.filter(uid=>ids.has(uid));
+    return simulate();
+  }
+}
+process.on('message',msg=>handle(msg).catch(err=>send('error',{message:err.message})));
+process.on('disconnect',()=>process.exit(0));

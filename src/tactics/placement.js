@@ -1,0 +1,154 @@
+// Positions use Live's own x (up), y (right), dir=0/1/2/3. Identity is always the entity UID.
+const cell = p => p.x + ',' + p.y;
+const signature = board => board.map(p => [p.uid, p.x, p.y, p.dir].join(':')).join('|');
+const moved = (a, b) => a.x !== b.x || a.y !== b.y || a.dir !== b.dir;
+const validPos = p => Number.isInteger(p.x) && Number.isInteger(p.y);
+const DIR = [[1,0],[0,1],[-1,0],[0,-1]];
+
+export const profiles = Object.freeze({
+  quick: { boards: 12, seeds: 2 },
+  normal: { boards: 32, seeds: 4 },
+  deep: { boards: 72, seeds: 8 }
+});
+
+function boardRules(board, legal, summons, locked) {
+  const fixed = new Set([...locked, ...summons.map(s => s.ownerUid)]);
+  const occupied = new Set(summons.map(cell));
+  const ids = new Set();
+  if (!board.length || board.length > 36 || summons.some(p => !validPos(p)) ||
+      occupied.size !== summons.length) throw Error('棋盘为空或召唤物位置有冲突');
+  const cells = new Map();
+  for (const unit of board) {
+    if (!Number.isSafeInteger(unit.uid) || ids.has(unit.uid) || !validPos(unit) ||
+        !Number.isInteger(unit.dir) || !DIR[unit.dir] || occupied.has(cell(unit))) {
+      throw Error('棋盘存在重复实体、重叠或无效朝向');
+    }
+    ids.add(unit.uid);
+    occupied.add(cell(unit));
+    const options = legal.get(unit.uid);
+    if (!options?.length || options.some(p => !validPos(p))) throw Error('缺少可靠的部署格信息');
+    const keys = new Set(options.map(cell));
+    if (!keys.has(cell(unit))) throw Error('现有位置与地图地形不符，请核对地图版本或地形变化');
+    cells.set(unit.uid, keys);
+  }
+  if (summons.some(p => !ids.has(p.ownerUid))) throw Error('无法匹配召唤物的拥有者');
+  return { fixed, cells, blocked: new Set(summons.map(cell)) };
+}
+
+// Enumerate legal rotations, displacements and bilateral swaps. Mix nearby and distant
+// changes across all units, then refine both objective leaders in a second pass.
+function* neighbors(board, legal, rules, offset) {
+  const occupied = new Map(board.map((p,i) => [cell(p), i]));
+  const queues = [];
+  for (const [index, unit] of board.entries()) {
+    if (rules.fixed.has(unit.uid)) continue;
+    const turns = [1,3,2].map(delta => ({ ...unit, dir: (unit.dir + delta) % 4 }));
+    const moves = [], swaps = [];
+    const dist = p => Math.abs(unit.x - p.x) + Math.abs(unit.y - p.y);
+    const ordered = legal.get(unit.uid).filter(t => cell(t) !== cell(unit) && !rules.blocked.has(cell(t)))
+      .sort((a,b) => dist(a) - dist(b) || a.y - b.y || a.x - b.x);
+    for (const p of ordered) {
+      const other = occupied.get(cell(p));
+      if (other !== undefined) {
+        const peer = board[other];
+        if (other < index || rules.fixed.has(peer.uid) || !rules.cells.get(peer.uid).has(cell(unit))) continue;
+        swaps.push([other,{ ...unit, x:p.x, y:p.y },{ ...peer, x:unit.x, y:unit.y }]);
+      } else {
+        moves.push({ ...unit, x:p.x, y:p.y });
+      }
+    }
+    const queue = [];
+    for (let k=0; k < Math.max(turns.length,moves.length,swaps.length); k++) {
+      const tile = moves[k % 2 === 0 ? k/2 : moves.length - (k+1)/2];
+      if (k < moves.length && tile) queue.push([index, tile]);
+      if (k < swaps.length) queue.push(swaps[k]);
+      if (k < turns.length) queue.push([index, turns[k]]);
+    }
+    for (const turn of [1,3,2]) for (const tile of moves) queue.push([index,{ ...tile, dir:(tile.dir+turn)%4 }]);
+    if (queue.length) {
+      const n = (index + offset) % Math.min(3, queue.length);
+      queues.push({ index, queue: queue.slice(n).concat(queue.slice(0,n)) });
+    }
+  }
+  const width = Math.max(0,...queues.map(q => q.queue.length));
+  for (let i=0; i<width; i++) for (const { index, queue } of queues) {
+    if (!queue[i]) continue;
+    const [other, unit, peer] = queue[i];
+    const next = board.slice();
+    next[index] = unit;
+    if (peer) next[other] = peer;
+    yield next;
+  }
+}
+
+export function scoreRuns(runs) {
+  if (!runs.length) throw Error('没有有效推演样本');
+  const gains = new Map();
+  let leaks = 0, layers = 0, worst = 0, clear = 0;
+  for (const run of runs) {
+    if (!Number.isSafeInteger(run.leaks) || run.leaks < 0 || !run.gains ||
+        typeof run.gains !== 'object' || Array.isArray(run.gains)) throw Error('推演缺少有效结算数据');
+    leaks += run.leaks;
+    worst = Math.max(worst,run.leaks);
+    if (run.leaks === 0) clear++;
+    for (const [bond, gain] of Object.entries(run.gains)) {
+      if (!Number.isFinite(gain) || gain < 0) throw Error('盟约结算异常');
+      gains.set(bond, (gains.get(bond) || 0) + gain);
+      layers += gain;
+    }
+  }
+  const n = runs.length;
+  return { leaks:leaks/n, layers:layers/n, worst, clear:clear/n,
+    byBond:Object.fromEntries([...gains].map(([id,v]) => [id,v/n])) };
+}
+
+const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;
+const stackOrder = (a,b) => b.layers-a.layers || a.leaks-b.leaks || a.worst-b.worst || a.changes-b.changes;
+function leaders(scores, display=false) {
+  const guard = scores.toSorted(guardOrder)[0];
+  const ranked = scores.toSorted(stackOrder);
+  // Among equally good outcomes prefer two distinct recommendations. Never
+  // discard a uniquely optimal board just to make the diagrams look different.
+  const best = ranked[0];
+  const stack = ranked.find(x => x !== guard && x.layers === best.layers &&
+    x.leaks === best.leaks && x.worst === best.worst && (display || x.changes===best.changes)) || best;
+  return { guard, stack, same:guard === stack, alternative:guard === stack ? ranked[1] || null : null };
+}
+
+export async function recommend({ board, summons = [], legal, locked = [], profile = 'quick',
+  evaluate, signal, progress = () => {} }) {
+  if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
+  const { boards:limit, seeds:n } = profiles[profile];
+  const rules = boardRules(board, legal, summons, locked);
+  const seeds = Object.freeze(Array.from({length:n},(_,i) => i+1));
+  const seen = new Set(), scores = [];
+  async function sample(candidate) {
+    signal?.throwIfAborted();
+    const key = signature(candidate);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const runs = await evaluate(candidate, seeds, signal);
+    signal?.throwIfAborted();
+    if (runs.length !== n) throw Error('推演样本数量不一致，无法比较');
+    const stats = scoreRuns(runs);
+    scores.push({ ...stats, board:candidate, changes:candidate.filter((p,i) => moved(p, board[i])).length });
+    progress({ done:scores.length, limit, seeds:n });
+  }
+  await sample(board);
+  const initial = neighbors(board, legal, rules, 0);
+  for (const candidate of initial) {
+    await sample(candidate);
+    if (scores.length >= Math.ceil(limit * .65)) break;
+  }
+  const { guard, stack } = leaders(scores);
+  const sources = [neighbors(guard.board, legal, rules, 1)];
+  if (guard !== stack) sources.push(neighbors(stack.board, legal, rules, 2));
+  while (scores.length < limit && sources.length) {
+    const it = sources.shift();
+    const next = it.next();
+    if (next.done) continue;
+    await sample(next.value);
+    sources.push(it);
+  }
+  return { baseline:scores[0], ...leaders(scores,true), evaluated:scores.length, seeds:n };
+}

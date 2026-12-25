@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname,join,basename,extname} from 'node:path';
 import {stat,readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
+import {Session} from './session.js';
 import {registry} from '../plugins/index.js';
 import {Store} from '../core/store.js';
 
@@ -54,6 +55,21 @@ app.whenReady().then(()=>{
       all.push(...registry.import(id,await readFile(path,'utf8'),basename(path)));
     }
     return store.add(all);
+  });
+  const session=new Session(m=>{
+    if (!win.isDestroyed()) win.webContents.send('tactics-event',m);
+  });
+  win.on('closed',()=>session.close());
+  win.webContents.on('did-start-loading',()=>session.close());
+  win.webContents.on('render-process-gone',()=>session.close());
+  handler('tactics',async (type,data)=>{
+    if (type!=='open' && type!=='follow') return session.command(type,data);
+    const location=process.env.WSYX_LIVE_ROOT || (await store.read()).paths['arknights-live'];
+    if (!location) throw Error('请先在模块管理选择可信的 arknights-live.exe');
+    if (type==='follow') return session.open(location,null,true);
+    const picked=await dialog.showOpenDialog(win,{properties:['openFile'],
+      filters:[{name:'Arknights Live 单局回放',extensions:['jsonl']}]});
+    if (!picked.canceled) await session.open(location,picked.filePaths[0],false);
   });
   handler('group',(ids,label)=>store.group(ids,label));
   handler('ungroup',id=>store.ungroup(id));

@@ -1,0 +1,49 @@
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { stat } from 'node:fs/promises';
+import { extname } from 'node:path';
+
+const workerPath=fileURLToPath(new URL('../tactics/worker.js',import.meta.url));
+export class Session {
+  child=null;
+  constructor(publish) { this.publish=publish; }
+  close() {
+    const child=this.child;
+    this.child=null;
+    child?.kill();
+  }
+  async open(location,file,follow) {
+    if (!location) throw Error('请先在模块管理选择可信的 arknights-live.exe');
+    if (!follow) {
+      const info=await stat(file);
+      if (extname(file).toLowerCase()!=='.jsonl' || !info.isFile() || info.size>64*1024*1024) {
+        throw Error('请选择单局 Live 回放文件，最大 64 MiB');
+      }
+    }
+    this.close();
+    const child=this.child=fork(workerPath,[],{
+      env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},execArgv:[],
+      stdio:['ignore','ignore','ignore','ipc'],windowsHide:true
+    });
+    const end=message=>{
+      if (this.child===child) {
+        this.close();
+        this.publish({type:'error',message});
+      }
+    };
+    child.on('message',m=>{ if (this.child===child) this.publish(m); });
+    child.once('error',err=>end(err.message));
+    child.once('exit',code=>end('推演进程已退出（'+code+'），请重新打开文件'));
+    this.publish({type:'opening',follow});
+    child.send({type:'open',location,file,follow});
+  }
+  command(type,{index,revision,profile,locked=[]}={}) {
+    if (type==='close') return this.close();
+    if (!this.child?.connected) throw Error('请重新打开回放或实时数据');
+    if (!['select','run','cancel','reveal'].includes(type) ||
+        (type==='select' && (!Number.isInteger(index) || index<0 || index>620)) ||
+        (type==='run' && (!['quick','normal','deep'].includes(profile) ||
+          !Array.isArray(locked) || locked.length>36 || !locked.every(Number.isSafeInteger)))) throw Error('无效推演操作');
+    this.child.send({type,index,revision,profile,locked});
+  }
+}

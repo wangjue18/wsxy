@@ -1,0 +1,250 @@
+import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
+import { profiles } from '../tactics/placement.js';
+
+const el=(tag,text,cls)=>{
+  const n=document.createElement(tag);
+  if (text!==undefined) n.textContent=text;
+  if (cls) n.className=cls;
+  return n;
+};
+const group=(cls,...children)=>{ const n=el('div',undefined,cls); n.append(...children); return n; };
+const btn=(label,click,cls)=>{ const b=el('button',label,cls); b.onclick=click; return b; };
+function select(label,options,value,change) {
+  const s=el('select');
+  s.setAttribute('aria-label',label);
+  for (const [key,name] of options) s.add(new Option(name,key));
+  s.value=String(value);
+  s.onchange=()=>change(s.value);
+  return s;
+}
+const num=x=>Number(x.toFixed(2)).toString();
+const pct=x=>num(x*100)+'%';
+const cell=p=>p.x+','+p.y;
+const position=p=>'('+cell(p)+') 朝'+'上右下左'[p.dir];
+const changed=(p,q)=>p.x!==q.x || p.y!==q.y || p.dir!==q.dir;
+function boardView(board,summons,tiles,base) {
+  const grid=group('field');
+  grid.setAttribute('aria-label','上方为 x=5，左侧为 y=2');
+  const land=new Map(tiles.map(t=>[cell(t),t.type]));
+  const units=new Map(board.map(u=>[cell(u),u]));
+  const fixed=new Set(summons.map(cell));
+  const old=new Map(base.map(u=>[u.uid,u]));
+  for (let x=5;x>=2;x--) for (let y=2;y<=10;y++) {
+    const key=x+','+y, u=units.get(key);
+    const tile=group('tile '+(land.get(key)||'void'));
+    tile.title='('+key+')';
+    if (u) {
+      tile.classList.add('occupied');
+      if (changed(u,old.get(u.uid))) tile.classList.add('changed');
+      tile.title+=' '+u.name+' #'+u.uid+' '+'↑→↓←'[u.dir];
+      tile.append(el('b','↑→↓←'[u.dir]),el('span',u.name));
+    } else if (fixed.has(key)) tile.append(el('span','召唤物'));
+    grid.append(tile);
+  }
+  return grid;
+}
+function metrics(score) {
+  return group('numbers',...[['平均漏怪',num(score.leaks)],['新增层数',num(score.layers)],
+    ['最多漏怪',score.worst],['零漏占比',pct(score.clear)]].map(([k,v])=>group('',el('small',k),el('strong',v))));
+}
+function resultPanel(label,score,result,view,style) {
+  const base=result.baseline.board;
+  const panel=group('card assessment '+style,el('h2',label),metrics(score),
+    boardView(score.board,view.summons,result.tiles,base));
+  const changes=score.board.filter((p,i)=>changed(p,base[i]));
+  if (!changes.length) panel.append(el('p','保持原摆位'));
+  for (const p of changes) {
+    const old=base.find(u=>u.uid===p.uid);
+    panel.append(el('div',p.name+' #'+p.uid+'　'+position(old)+' → '+position(p),'move'));
+  }
+  const bonds=Object.entries(score.byBond).filter(([,gain])=>gain>0)
+    .map(([id,gain])=>(view.ctx.bondNames[id]||id)+' +'+num(gain));
+  panel.append(el('p',bonds.join('　') || '本次未测得盟约新增层数','bonds'));
+  return panel;
+}
+function boards(result,view) {
+  const {baseline,guard,stack,alternative}=result;
+  const original=el('details');
+  original.append(el('summary','原摆位　平均漏怪 '+num(baseline.leaks)+'　平均新增 '+num(baseline.layers)+' 层'),
+    boardView(baseline.board,view.summons,result.tiles,baseline.board));
+  const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
+    ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (result.same) {
+    box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
+  }
+  const pair=group('pair',resultPanel(result.same?'漏怪最少 · 叠层最高':'漏怪最少',guard,result,view,'guard'));
+  if (!result.same) pair.append(resultPanel('叠层最高',stack,result,view,'stack'));
+  else if (alternative) pair.append(resultPanel('备选 · 按叠层排序',alternative,result,view,'stack'));
+  box.append(pair,el('p','位置按 (x,y) 标注，左下角为 (2,2)，向上 x 增加，向右 y 增加。高台用斜纹表示，描边表示调整，箭头表示朝向。'),
+    el('p','叠层统计本场各盟约平均新增层数之和。结果受推演模型与抽样影响。'));
+  if (result.assumptions.length) box.append(el('p',result.assumptions.join(' · '),'tip'));
+  return box;
+}
+
+const statusNames={certain:'规则确定',conditional:'有条件唯一',open:'候选范围',missing:'信息不足',blocked:'不可使用'};
+function forecasts(view,command) {
+  const {ctx,inventory,effect,uid,advanced,offers}=view;
+  const box=group('forecasts'), list=group('prediction-list'), reveal=group('reveal');
+  let target=ctx.units.find(u=>u.uid===uid)?.uid ?? (effect ? null : ctx.units[0]?.uid);
+  const gold=el('input');
+  gold.type='checkbox'; gold.checked=!!advanced;
+  const label=el('label'); label.append(gold,' 查看可升级道具的强化效果');
+  const chooser=select('目标干员',[['','选择目标干员'],...ctx.units.map(u=>[u.uid,
+    u.name+(u.elite?' ★':'')+' #'+u.uid+' · '+u.tier+' 阶 · '+(ctx.bondNames[u.bonds[0]]||'未知盟约')])],target??'',
+    id=>{target=id===''?null:Number(id);update();});
+  const held=new Set(inventory.map(i=>effectName(i.name)));
+  const items=effects.toSorted((a,b)=>Number(b===effect)-Number(a===effect)||Number(held.has(b))-Number(held.has(a)));
+  if (effect) {
+    const observe=btn('查看回放结果',()=>command('reveal'));
+    observe.disabled=!view.hasOutcome;
+    reveal.append(el('span',effect+'使用前 · '+(view.hasOutcome?'结果已隐藏':'无可靠后续记录')),observe);
+    box.append(reveal);
+  }
+  if (offers?.length) box.append(el('p','当前已公开选项　'+offers.join('、'),'tip'));
+  const shortcuts=el('details',undefined,'shortcuts');
+  box.append(group('toolbar',chooser,label),shortcuts,el('p','包含未持有道具的假设推演。库存、抽取权重和随机选择可能影响结果。'+
+    (ctx.rosterKnown?'':'当前名单不完整。')+(ctx.warning||'')),list);
+  function update() {
+    list.replaceChildren();
+    const matches=narrowTargets(ctx,gold.checked);
+    shortcuts.hidden=!matches.length;
+    shortcuts.replaceChildren(el('summary','可缩小到唯一结果的目标 · '+matches.length+' 组'));
+    for (const match of matches) {
+      const link=btn(match.name+' → '+match.carrier+' #'+match.uid+'　'+match.values.join('、')+' · '+statusNames[match.status],()=>{
+        target=match.uid; chooser.value=String(target); update();
+        const panel=list.children[items.indexOf(match.name)];
+        panel.open=true;
+        panel.scrollIntoView({block:'nearest'});
+      });
+      shortcuts.append(link);
+    }
+    for (const name of items) {
+      const upgraded=gold.checked && upgrades.has(name);
+      const value=forecast(name,ctx,target,upgraded);
+      const panel=el('details',undefined,'prediction '+value.status);
+      const header=el('summary');
+      const short=value.values?.join('、') || (value.groups.length ?
+        value.groups.filter(g=>g.take).map(g=>g.label+' '+g.values.length+' 取 '+g.take).join(' · '):value.reason);
+      header.append(el('strong',name+(upgraded?' ★':'')+(held.has(name)?' · 持有':'')),
+        el('small',statusNames[value.status]),el('span',short));
+      panel.append(header,el('p',value.reason));
+      if (name==='驮兽储蓄罐') panel.append(el('p','也称“驼兽储存罐”'));
+      if (value.gift) panel.append(el('p',value.gift,'tip'));
+      for (const g of value.groups) {
+        panel.append(el('h3',g.label+(g.take?' · 取 '+g.take+(g.repeat?'，可重复':''):'')),
+          group('chips',...g.values.map(v=>el('span',v))));
+      }
+      if (value.odds) panel.append(el('p','至少获得一名的估算概率　'+value.odds.map(o=>o.name+' '+pct(o.chance)).join('　')));
+      if (value.status==='open') {
+        const draw=el('span',undefined,'tag');
+        panel.append(group('draw',btn('模拟抽取一次',()=>{
+          draw.textContent='等权示例，不能预知实机抽取　'+exampleDraw(value).join('、');
+        }),draw));
+      }
+      panel.open=effect ? name===effect : held.has(name) || value.status==='certain';
+      list.append(panel);
+    }
+  }
+  gold.onchange=update;
+  update();
+  return {box,observed:({values})=>reveal.replaceChildren(el('strong',effect+' · 回放观测　'+values.join('、')),
+    el('small','使用后的选项或变化，仅供核对'))};
+}
+
+export function createTactics(api,message) {
+  let revision=0, follow=false, active=false, tab='battle', picker, model;
+  const send=(type,data={})=>api.tactics(type,{...data,revision}).catch(e=>message(e.message,true));
+  const stop=btn('关闭数据',close);
+  const toolbar=group('toolbar',btn('打开 Live 回放',()=>send('open'),'primary'),btn('跟随实时局面',()=>send('follow')),stop);
+  const choice=group('toolbar'), body=group('tactics-body'), root=group('tactics',group('sources',toolbar,choice),body);
+  function intro() {
+    stop.hidden=true;
+    choice.replaceChildren();
+    body.replaceChildren(group('card start',
+      el('h2','选择推演数据'),
+      el('p','先在模块管理选择可信的 arknights-live.exe。工作台会在独立进程中运行该目录的推演代码。'),
+      el('h3','用回放复盘'),el('p','打开 Live 保存的单局 JSONL，在时间轴选择战前阵容，或查看道具使用前的局面。'),
+      el('h3','跟随休整期'),el('p','需先在 Live v0.3.1 源码版启用本地导出器。配置见 docs/TACTICS.md。离开本页将停止跟随。')));
+  }
+  function close() {
+    const wasActive=active;
+    active=false; model=null; picker=null; intro();
+    if (wasActive) send('close');
+  }
+  function render(view) {
+    const {round,seat,gameVersion,ctx,board,pinned}=view;
+    const control=group('toolbar'), pane=group('battle'), status=group('simulation-status'), output=group('');
+    const fc=forecasts(view,send);
+    const a=btn('双目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
+    function switchTab(key) {
+      tab=key;
+      a.classList.toggle('chosen',tab==='battle'); b.classList.toggle('chosen',tab==='forecast');
+      pane.hidden=tab!=='battle'; fc.box.hidden=tab!=='forecast';
+    }
+    const info=el('small',(follow?'实时 · ':'')+'第 '+round+' 回合 · '+seat+'P · '+(ctx.level??'—')+' 本 · '+gameVersion);
+    body.replaceChildren(group('segments',a,b,info),pane,fc.box);
+    if (!follow) tab=view.effect || !board.length ? 'forecast' : 'battle';
+    switchTab(tab);
+    if (!board.length) {
+      pane.append(group('card',el('h2','当前局面无法推演'),el('p','需要本席普通回合的战前阵容、地图及波次。首领回合暂不支持自动摆位。')));
+      return {observed:fc.observed};
+    }
+    const locks=new Set();
+    const choose=select('推演档位',Object.entries(profiles).map(([key,p])=>[key,
+      ({quick:'快速',normal:'标准',deep:'深入'})[key]+' · '+p.boards+' 套 × '+p.seeds+' 次']),view.profile,()=>start());
+    const lockList=el('details',undefined,'pins');
+    lockList.append(el('summary','锁定干员位置与朝向'));
+    const pins=group('pin-row');
+    for (const u of board) {
+      const label=el('label'), cb=el('input');
+      cb.type='checkbox';
+      cb.disabled=cb.checked=pinned.includes(u.uid);
+      cb.onchange=()=>{if (cb.checked) locks.add(u.uid); else locks.delete(u.uid);start();};
+      label.append(cb,u.name+' #'+u.uid+(cb.disabled?'（召唤物）':''));
+      pins.append(label);
+    }
+    lockList.append(pins,el('p','切换局面会重置手动锁定。'));
+    const run=btn('重新推演',start,'primary'), cancel=btn('取消',()=>send('cancel'));
+    cancel.hidden=true;
+    function start(){send('run',{locked:[...locks],profile:choose.value});}
+    control.append(choose,run,cancel);
+    pane.append(control,lockList,status,output);
+    if (view.effect) {
+      run.textContent='开始推演';
+      status.append(el('p','使用道具前的局面，点击开始推演可比较这时的摆位。'));
+    }
+    const busy=on=>{run.disabled=on;cancel.hidden=!on;};
+    return {
+      observed:fc.observed,
+      progress(m) {
+        busy(true);
+        const bar=el('progress'); bar.max=m.limit; bar.value=m.done;
+        if (!m.done) output.replaceChildren();
+        status.replaceChildren(bar,el('span','已测试 '+m.done+' / '+m.limit+' 套，每套 '+m.seeds+' 次'));
+      },
+      result(m) {busy(false);status.replaceChildren();output.replaceChildren(boards(m.result,view));},
+      failure(m) {busy(false);status.replaceChildren(el('p',m.message,'tip'));},
+      stopped() {busy(false);status.replaceChildren(el('p','已取消推演'));}
+    };
+  }
+  api.onTactics(m=>{
+    if (m.type==='opening') {
+      active=true; follow=m.follow; picker=null; model=null; tab='battle'; revision=0;
+      message(''); stop.hidden=false;
+      choice.replaceChildren();body.replaceChildren(el('p',follow?'正在读取本地局面…':'正在从回放还原战前局面…'));return;
+    }
+    if (!active) return;
+    if (m.type==='index') {
+      picker=select('回合与事件',m.items.map(i=>[i.index,i.label]),m.index,index=>send('select',{index:Number(index)}));
+      choice.replaceChildren(el('small','回合与事件'),picker,el('small',m.items.length+' 个局面'));
+    } else if (m.type==='error' || m.type==='waiting' || m.type==='loading') {
+      revision=m.revision; model=null;
+      if (m.type==='loading' && picker) picker.value=String(m.index);
+      body.replaceChildren(el('div',m.message||'正在准备局面…','card empty'));
+    } else if (m.type==='view') {
+      revision=m.revision;model=render(m);
+    } else if (m.revision===revision) model?.[m.type]?.(m);
+  });
+  intro();
+  return {root,close};
+}
