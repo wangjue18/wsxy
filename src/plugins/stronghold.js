@@ -1,4 +1,5 @@
 import { makeRecord, requireThat, object, number, time, string } from '../core/record.js';
+import { normalizePlan } from '../core/lineup.js';
 export default {
   id:'stronghold-assistant', name:'StrongholdAssistant', version:'v1.5.0',
   source:'https://github.com/LBEILC/StrongholdAssistant', license:'GPL-3.0-only',
@@ -22,7 +23,7 @@ export default {
           banned:Array.isArray(local.bannedOperators)?local.bannedOperators.length:null},
         rounds:rounds.filter(x=>object(x)&&number(x.round)!==null&&number(x.startMoney)!==null)
           .map(x=>({round:x.round,startMoney:x.startMoney})), rows:[],
-        lineup:string(local.lineup?.name)
+        lineup:string(local.lineup?.name), plan:normalizePlan(local.lineup)
       });
     });
   }

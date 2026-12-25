@@ -29,9 +29,17 @@ export class Store {
   }
   add(records) {
     return this.change(state=>{
-      const ids=new Set(state.records.map(r=>r.id)); let added=0;
-      for(const record of records) if(!ids.has(record.id)){state.records.push(record);ids.add(record.id);added++;}
-      return {added,duplicates:records.length-added};
+      const ids=new Map(state.records.map(r=>[r.id,r]));
+      let added=0,updated=0;
+      for (const record of records) {
+        const existing=ids.get(record.id);
+        if (!existing) {state.records.push(record);ids.set(record.id,record);added++;}
+        else if (existing.pluginId==='stronghold-assistant' && !existing.plan && record.plan) {
+          existing.plan=record.plan;
+          updated++;
+        }
+      }
+      return {added,duplicates:records.length-added-updated,...(updated?{updated}:{})};
     });
   }
   setPath(id,path) { return this.change(s=>{s.paths[id]=path;}); }

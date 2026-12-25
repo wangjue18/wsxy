@@ -1,3 +1,4 @@
+import { references, planAt } from '../core/lineup.js';
 import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
 import { profiles } from '../tactics/placement.js';
 
@@ -106,6 +107,7 @@ function forecasts(view,command) {
     (ctx.rosterKnown?'':'当前名单不完整。')+(ctx.warning||'')),list);
   function update() {
     list.replaceChildren();
+    const wanted=new Set([...(view.plan?.wanted||[]),...(view.plan?.equipment||[])]);
     const matches=narrowTargets(ctx,gold.checked);
     shortcuts.hidden=!matches.length;
     shortcuts.replaceChildren(el('summary','可缩小到唯一结果的目标 · '+matches.length+' 组'));
@@ -132,7 +134,7 @@ function forecasts(view,command) {
       if (value.gift) panel.append(el('p',value.gift,'tip'));
       for (const g of value.groups) {
         panel.append(el('h3',g.label+(g.take?' · 取 '+g.take+(g.repeat?'，可重复':''):'')),
-          group('chips',...g.values.map(v=>el('span',v))));
+          group('chips',...g.values.map(v=>el('span',v,wanted.has(v)?'tracked':''))));
       }
       if (value.odds) panel.append(el('p','至少获得一名的估算概率　'+value.odds.map(o=>o.name+' '+pct(o.chance)).join('　')));
       if (value.status==='open') {
@@ -147,11 +149,62 @@ function forecasts(view,command) {
   }
   gold.onchange=update;
   update();
-  return {box,observed:({values})=>reveal.replaceChildren(el('strong',effect+' · 回放观测　'+values.join('、')),
+  return {box,refresh:update,observed:({values})=>reveal.replaceChildren(el('strong',effect+' · 回放观测　'+values.join('、')),
     el('small','使用后的选项或变化，仅供核对'))};
 }
 
-export function createTactics(api,message) {
+function referencePanel(view,refs,id,change) {
+  const box=group('references');
+  const planView=group('plan-view');
+  const choices=[['','不使用阵容计划'],...refs.plans.map(r=>[r.id,
+    r.plan.name+' · '+(r.observedAt?.slice(0,10)||'日期未知')+' · '+r.id.slice(0,6)])];
+  function update(value) {
+    const plan=refs.plans.find(r=>r.id===value)?.plan;
+    const data=view.plan=planAt(plan,view.round,view.ctx);
+    planView.replaceChildren();
+    if (!data) return;
+    const {missing,promote,goals,banned,offers,equipment,upgrade,groups}=data;
+    planView.append(el('strong',data.phase));
+    if (upgrade) planView.append(el('span','计划升至 '+upgrade+' 本','tip'));
+    if (offers.length) planView.append(el('p','商店目标　'+offers.map(o=>o.n+'（格 '+(o.i+1)+'）').join('、'),'target-text'));
+    if (missing.length) planView.append(el('p','待招募　'+missing.map(m=>(m.key?'★':'')+m.name).join('、')));
+    if (promote.length) planView.append(el('p','待精锐　'+promote.join('、')));
+    for (const g of groups) {
+      if (g.left) planView.append(el('p','任选组还需 '+g.left+' 名　'+g.options.join(' / ')+(g.options.length<g.left?'（可用人数不足）':'')));
+    }
+    if (equipment.length) planView.append(el('p','关注装备　'+equipment.join('、')));
+    if (goals.length) planView.append(el('p','目标盟约　'+goals.map(g=>(view.ctx.bondNames[g.id]||g.id)+' '+g.level+' 档').join('、')));
+    if (banned.length) planView.append(el('p','本局名单未找到　'+banned.join('、'),'tip'));
+  }
+  if (refs.plans.length) {
+    const chooser=select('StrongholdAssistant 阵容计划',choices,id,value=>{update(value);change(value);});
+    box.append(group('plan-strip',el('small','阵容计划'),chooser),planView);
+    update(id);
+  }
+  if (refs.battles.length) {
+    const evidence=el('details',undefined,'dps-ref');
+    evidence.append(el('summary','ArkDPS 关联实战 · '+refs.label+' · '+refs.battles.length+' 条'),
+      el('p','手动关联的整场记录。仅供对照，不能推断对应回合，也不参与战斗推演。'));
+    for (const record of refs.battles) {
+      const table=el('table'), head=el('tr');
+      const format=v=>typeof v==='number' ? num(v) : '—';
+      evidence.append(el('strong',record.title+' · '+format(record.duration)+' 秒'));
+      for (const title of ['干员','总伤害','有效伤害','平均 DPS','平均 HPS','覆盖']) head.append(el('th',title));
+      table.append(head);
+      for (const r of record.rows) {
+        const tr=el('tr');
+        for (const v of [r.name,format(r.damage),format(r.effectiveDamage),format(r.dps),format(r.hps),r.coverage]) tr.append(el('td',v));
+        table.append(tr);
+      }
+      evidence.append(table);
+    }
+    box.append(evidence);
+  }
+  return box;
+}
+
+export function createTactics(api,message,getState=()=>({})) {
+  let refs=references({}), planId='';
   let revision=0, follow=false, active=false, tab='battle', picker, model;
   const send=(type,data={})=>api.tactics(type,{...data,revision}).catch(e=>message(e.message,true));
   const stop=btn('关闭数据',close);
@@ -174,6 +227,7 @@ export function createTactics(api,message) {
   function render(view) {
     const {round,seat,gameVersion,ctx,board,pinned}=view;
     const control=group('toolbar'), pane=group('battle'), status=group('simulation-status'), output=group('');
+    const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();});
     const fc=forecasts(view,send);
     const a=btn('双目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
     function switchTab(key) {
@@ -182,7 +236,7 @@ export function createTactics(api,message) {
       pane.hidden=tab!=='battle'; fc.box.hidden=tab!=='forecast';
     }
     const info=el('small',(follow?'实时 · ':'')+'第 '+round+' 回合 · '+seat+'P · '+(ctx.level??'—')+' 本 · '+gameVersion);
-    body.replaceChildren(group('segments',a,b,info),pane,fc.box);
+    body.replaceChildren(group('segments',a,b,info),panel,pane,fc.box);
     if (!follow) tab=view.effect || !board.length ? 'forecast' : 'battle';
     switchTab(tab);
     if (!board.length) {
@@ -229,12 +283,14 @@ export function createTactics(api,message) {
   }
   api.onTactics(m=>{
     if (m.type==='opening') {
+      refs=references(getState());planId='';
       active=true; follow=m.follow; picker=null; model=null; tab='battle'; revision=0;
       message(''); stop.hidden=false;
       choice.replaceChildren();body.replaceChildren(el('p',follow?'正在读取本地局面…':'正在从回放还原战前局面…'));return;
     }
     if (!active) return;
     if (m.type==='index') {
+      refs=references(getState(),m.sourceId);planId=refs.suggested;
       picker=select('回合与事件',m.items.map(i=>[i.index,i.label]),m.index,index=>send('select',{index:Number(index)}));
       choice.replaceChildren(el('small','回合与事件'),picker,el('small',m.items.length+' 个局面'));
     } else if (m.type==='error' || m.type==='waiting' || m.type==='loading') {

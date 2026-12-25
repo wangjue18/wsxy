@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { recordId } from '../core/record.js';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { layout, loadRuntime, makeContext, analyze } from './runtime.js';
@@ -82,9 +84,10 @@ async function handle(msg) {
       timer=setInterval(poll,500);
       return;
     }
+    const sourceId=recordId('arknights-live',readFileSync(msg.file,'utf8'));
     rows=timeline(paths,msg.file);
     const best=rows.findIndex(row=>!row.effect && canBattle(row.entry));
-    send('index',{items:describe(rows),index:Math.max(0,best)});
+    send('index',{sourceId,items:describe(rows),index:Math.max(0,best)});
     return select(Math.max(0,best));
   }
   if (msg.type==='select' && !timer && Number.isInteger(msg.index)) return select(msg.index);
