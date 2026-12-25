@@ -71,6 +71,30 @@ test('view message carries portrait ids into the result and summons into the boa
   assert.equal(state.result.tiles[0].type,'melee');
 });
 
+test('view carries WYX future waves and targeted advice; waiting during combat keeps the ready forecast', () => {
+  let state=nextOverlay(null,{type:'opening',follow:true},1);
+  state=nextOverlay(state,{type:'view',revision:1,round:6,seat:3,profile:'quick',locked:[],ctx:{bondNames:{skillfulShip:'灵巧'},units:[]},
+    board,summons:[],
+    waves:[{round:6,label:'频次',boss:'',enemies:[{name:'磨砻',count:12}]},{round:7,label:'致命',boss:'',enemies:[{name:'雪怪小队',count:8}]}],
+    tips:[{reason:'致命 · 给关键位留保命手段',advice:'避免主输出和治疗一起承伤。',rounds:[7],warnings:['防冻结'],notes:[{text:'冰原卫法者倒下会施加寒冷',rounds:[7],choices:[]}],choices:['不退者之盾']}]},2);
+  assert.equal(state.intel.waves.length,2);
+  assert.equal(state.intel.tips[0].reason,'致命 · 给关键位留保命手段');
+  assert.deepEqual(state.intel.tips[0].rounds,[7]);
+  assert.deepEqual(state.intel.tips[0].warnings,['防冻结']);
+  state=nextOverlay(state,{type:'progress',revision:1,done:1,limit:12,seeds:2,profile:'quick',locked:[]},3);
+  state=nextOverlay(state,{type:'result',revision:1,result:{baseline:score(0,1),guard:score(0,1),stack:score(0,1),balance:score(0,1),same:true,assumptions:[]}},4);
+  assert.equal(state.intel.waves[1].round,7);
+  const duringCombat=nextOverlay(state,{type:'waiting',revision:2,message:'等待本席进入休整期'},5);
+  assert.equal(duringCombat.status,'ready');
+  assert.equal(duringCombat.round,6);
+  assert.deepEqual(duringCombat.intel,state.intel);
+  assert.equal(duringCombat.updatedAt,5);
+  const nextRound=nextOverlay(duringCombat,{type:'view',revision:3,round:7,seat:3,profile:'quick',locked:[],ctx:{bondNames:{},units:[]},board:[],waves:[],tips:[]},6);
+  assert.equal(nextRound.status,'loading');
+  assert.equal(nextRound.result,undefined);
+  assert.equal(nextRound.intel.waves.length,0);
+});
+
 test('overlay state lifecycle: view, running, result, verification ignored and stale revisions rejected', () => {
   const opening = nextOverlay(null,{type:'opening',follow:true},1);
   assert.equal(opening.status,'waiting');

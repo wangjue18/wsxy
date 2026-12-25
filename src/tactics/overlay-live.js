@@ -87,6 +87,35 @@ function withRevision(revision) {
   };
 }
 
+function strings(value) {
+  return Array.isArray(value) ? value.filter(v => typeof v === 'string') : [];
+}
+
+function intelFromEvent(event) {
+  if (!Array.isArray(event.waves)) return undefined;
+  return {
+    waves: event.waves.map(w => ({
+      round: w.round, label: String(w.label || w.type || ''), boss: String(w.boss || ''),
+      enemies: (Array.isArray(w.enemies) ? w.enemies : [])
+        .filter(e => typeof e?.name === 'string' && Number.isFinite(e.count))
+        .map(e => ({ name:e.name, count:e.count })),
+    })),
+    tips: (Array.isArray(event.tips) ? event.tips : []).map(t => ({
+      reason: String(t.reason || ''), advice: String(t.advice || ''),
+      rounds: (Array.isArray(t.rounds) ? t.rounds : []).filter(Number.isInteger),
+      warnings: strings(t.warnings), choices: strings(t.choices),
+      notes: (Array.isArray(t.notes) ? t.notes : []).map(n => ({
+        text: String(n?.text || ''),
+        rounds: (Array.isArray(n?.rounds) ? n.rounds : []).filter(Number.isInteger),
+        choices: strings(n?.choices),
+      })).filter(n => n.text),
+    })).filter(t => t.reason || t.advice),
+    shopTargets: (Array.isArray(event.shopTargets) ? event.shopTargets : []).map(x => ({
+      slot: x.slot, name: String(x.name || ''), round: x.round,
+    })),
+  };
+}
+
 /** Apply one worker/session event to the small overlay file state. */
 export function nextOverlay(previous, event, now = Date.now()) {
   const type = event?.type;
@@ -96,6 +125,12 @@ export function nextOverlay(previous, event, now = Date.now()) {
       : inactive(now);
   }
   if (type === 'waiting') {
+    // During COMBAT the live exporter has no prep snapshot. Keep the last ready
+    // forecast/intel for that same round; the renderer validates round + board
+    // signature, and the next round's "view" or a manual stop replaces it.
+    if (previous?.schema === OVERLAY_SCHEMA && previous.follow && previous.status === 'ready' && previous.result) {
+      return { ...previous, updatedAt:now, message:event.message || previous.message || '' };
+    }
     return {
       schema: OVERLAY_SCHEMA, updatedAt: now, follow: true,
       revision: Number.isInteger(event.revision) ? event.revision : null,
@@ -124,6 +159,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         bondNames: event.ctx?.bondNames || {},
         portraits, unitMeta,
         summons: Array.isArray(event.summons) ? event.summons.map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })) : [],
+        intel: intelFromEvent(event),
         progress: undefined, result: undefined,
       };
       }

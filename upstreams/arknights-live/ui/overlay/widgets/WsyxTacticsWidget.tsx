@@ -8,6 +8,7 @@ import {
   type WsyxTacticsState,
   type WsyxTacticsUnit,
 } from '@shared/wsyx-tactics';
+import { WsyxWaveIntel } from './WsyxWaveIntel';
 
 interface WidgetProps {
   state: ViewState;
@@ -389,7 +390,10 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
         <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />
       </div>
       {ready
-        ? <PlanView result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} />
+        ? <>
+          <PlanView result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} />
+          <WsyxWaveIntel state={state} tactics={tactics} />
+        </>
         : <StatusBody info={info!} />}
     </div>
   );
@@ -420,6 +424,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
         <HeaderControls onRerun={onRerun} />
       </div>
       <PlanView result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed />
+      <WsyxWaveIntel state={state} tactics={tactics} />
     </div>
   );
 }

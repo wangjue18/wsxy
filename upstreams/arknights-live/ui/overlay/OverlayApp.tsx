@@ -877,6 +877,7 @@ export function OverlayApp() {
               layout.enemy.scale,
               <EnemyWidget
                 sim={sim}
+                tactics={wsyxTactics}
                 spec={layout.enemy}
                 state={state}
                 assetsBase={assetsBase}

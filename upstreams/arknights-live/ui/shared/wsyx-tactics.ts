@@ -43,6 +43,28 @@ export interface WsyxTacticsResult {
   unitMeta?: Record<string, { name: string; charId?: string }>;
 }
 
+export interface WsyxTacticsWave {
+  round: number;
+  label: string;
+  boss: string;
+  enemies: Array<{ name: string; count: number }>;
+}
+
+export interface WsyxTacticsTip {
+  reason: string;
+  advice: string;
+  rounds: number[];
+  warnings: string[];
+  choices: string[];
+  notes: Array<{ text: string; rounds: number[]; choices: string[] }>;
+}
+
+export interface WsyxTacticsIntel {
+  waves: WsyxTacticsWave[];
+  tips: WsyxTacticsTip[];
+  shopTargets?: Array<{ slot: number; name: string; round: number }>;
+}
+
 export type WsyxTacticsStatus = 'waiting' | 'loading' | 'running' | 'ready' | 'error' | 'stopped' | 'inactive';
 
 export interface WsyxTacticsState {
@@ -60,6 +82,7 @@ export interface WsyxTacticsState {
   locked?: number[];
   progress?: { done: number; limit: number; seeds: number };
   result?: WsyxTacticsResult;
+  intel?: WsyxTacticsIntel;
 }
 
 export interface WsyxStateIdentity {
