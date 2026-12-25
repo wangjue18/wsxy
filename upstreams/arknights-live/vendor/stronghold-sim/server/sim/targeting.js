@@ -6,9 +6,10 @@
 // decision of 2026-10-14) — a huge enemy (巨型单位) when its hit rectangle does (body.js; user playtest #5 item 10); a
 // tile rule takes the tile containing it (rounded half to even, detmath roundHalfEven; PRTS 作战机制 四舍六入五成双). `rangeExtend` (ability_range_forward_extend) adds N tiles
 // past the furthest cell of every row, along +dCol BEFORE rotating (DESIGN §3).
-// Operator priority: (1) enemies it blocks (every blocker, ranged ones on melee tiles included — user playtest #6
-// follow-up "阻挡了就一定要能打到"; Battle.blockedTargets; a healer's heal attack picks injured allies instead, blocking
-// or not — ai.js acquireTargets), (2) profile priority (fly/lowDef/…),
+// Operator priority: (1) in-range enemies it blocks (melee blockers may also hit a held enemy just
+// outside their forward grid; ranged operators do not turn onto a held enemy behind their facing;
+// Battle.blockedTargets; a healer's heal attack picks injured allies instead, blocking or not —
+// ai.js acquireTargets), (2) profile priority (fly/lowDef/…),
 // (3) higher enemy taunt, (4) least remaining path distance to the goal, (5) earliest spawned. Air units
 // (Unit.isFlying: FLY, 近地悬浮, 浮空) need a profile that can hit them (`canHitFly`, never `groundOnly`). Enemy
 // priority: sortAllyTargets. 起飞 (an ally's flag `liftoff`) = 对地规避: no ground enemy selects it (evadesGround).
@@ -215,8 +216,9 @@ const PRIORITY_FNS = {
 };
 
 /**
- * Sort candidate enemies for an attacker (in place) and return them: the enemies it blocks first (the user's rule after
- * playtest #6, "阻挡了就一定要能打到", for every blocker — DESIGN §20.3), then the special priority, taunt, the remaining
+ * Sort candidate enemies for an attacker (in place) and return them: the in-range enemies it blocks first (melee
+ * blockers may also be handed a held enemy just outside their forward grid; ranged attack ranges stay directional),
+ * then the special priority, taunt, the remaining
  * route, the spawn order. One exception, the owner's decision of 2026-10-08 (GitHub #220 by TsangAsuna, #205): the 速射手 air priority
  * (trait 优先攻击空中单位 — priority 'fly', a skill's too) comes before its own blocked enemy, so a 速狙 on a melee tile
  * blocking a ground enemy shoots the flyer in its range (PRTS 索敌的概念 「阻挡（近战限定）→特殊优先级→…」); every other

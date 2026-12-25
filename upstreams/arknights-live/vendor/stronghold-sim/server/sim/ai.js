@@ -15,9 +15,10 @@
 // #232), so an enemy overlapping an operator is taken over once its blocker is gone; never one holding 不可阻挡 (恐惧,
 // 诱导, 浮空, 沉睡): an enemy falling asleep is let go by its blocker, whose slot frees, and stays where it is until it
 // wakes (DESIGN §24.9). Blocked enemies fight their blocker (ranged ones may pick anyone in
-// range, blocker first); every blocker whose attack hits enemies — a ranged operator on a melee tile included — may
-// always target the enemies it blocks, in range or not, whatever its facing, and targets them first (acquireTargets,
-// Battle.blockedTargets; user playtest #6: "阻挡了就一定要能打到"); a heal attack keeps selecting injured allies while
+// range, blocker first); a melee blocker may target the enemies it holds even just outside its
+// forward grid and targets them first. A ranged operator stays directional: a blocked enemy
+// behind its facing is neither shot nor turned toward (observed with Carda facing LEFT in R1;
+// acquireTargets, Battle.blockedTargets); a heal attack keeps selecting injured allies while
 // its unit blocks (PRTS 卫戍协议/帮助 "对于医疗干员（咒愈师分支除外），攻击目标为需要治疗的单位"). An ally target
 // (Battle.setAllyTarget: 白铁's 铁钳号·原型机, an enemy-camp summon our operators attack, 嘲讽等级 −2) on the range comes after
 // every enemy (acquireTargets) and a ranged attack flies to it like to an enemy.
@@ -355,10 +356,14 @@ export function acquireTargets(b, u, prof, state = null) {
   const cands = Number.isFinite(prof.attackRangeRadius)
     ? b.foesInColliderRadius(u.x, u.y, prof.attackRangeRadius).filter((e) => canTargetEnemy(u, e, prof))
     : b.enemiesInKeys(u.rangeKeys, u, prof);
-  // "可以选择且优先选择阻挡单位" (PRTS 选择器): the enemies a unit blocks are always selectable by it — the block radius
-  // (0.7071) reaches past its own tile, so a blocked enemy may stand outside a short range or behind its facing (user
-  // playtest #5 item 4); a ranged operator on a melee tile too (user playtest #6: "阻挡了就一定要能打到")
-  if (u.blocking.length && !prof.strictAttackRange) {
+  // A melee blocker can turn onto an enemy held in contact even when it sits just outside its
+  // forward grid. Ranged operators cannot: their attack range stays directional. Carda (range
+  // 3-1, facing LEFT) can block a source slug entering from behind, but she does not turn
+  // around or shoot it there; that enemy stays stuck until another unit or the timeout settles
+  // it. The old "whatever blocks can hit" rule let the simulator shoot through her back and
+  // wrongly clear R1. In-range blocked targets are already in `cands` above and still sort
+  // first through `sortEnemyTargets`.
+  if (u.blocking.length && !prof.strictAttackRange && prof.attack !== 'ranged') {
     for (const e of b.blockedTargets(u, prof)) if (!cands.includes(e)) cands.push(e);
   }
   // an ally target (Battle.setAllyTarget: 白铁's 铁钳号·原型机, an enemy-camp summon with 嘲讽等级 −2) after every enemy

@@ -181,6 +181,22 @@ test('Live counts operators gained without a purchase in roundStats for wind tra
   assert.equal(observed,true,'非购买的干员获得（如寻呼模块）也必须计入本回合 gainedChess');
 });
 
+test('Carda facing left does not shoot a slug she blocks behind her',{skip:!root,timeout:30000},async()=>{
+  const snap=JSON.parse(readFileSync(new URL('./fixtures/cardara-facing-left-r1.json',import.meta.url),'utf8'));
+  const rt=await loadRuntime(layout(root),snap.gameVersion);
+  try {
+    const built=rt.spec.buildSpecFromSnapshot(snap,rt.ctx);
+    const seed=1*1009+snap.round*37+snap.seat;
+    const r=await rt.pool.submit('battle',{spec:{...built.spec,seed},players:[built.playerId]}).promise;
+    assert.equal(r.crashed,false); assert.equal(r.errors?.length||0,0);
+    const p=r.result.perPlayer[built.playerId];
+    assert.equal(r.result.reason,'timeout');
+    const counts={};
+    for (const leak of p.leaked) if (leak.counted!==false) counts[leak.enemyKey]=(counts[leak.enemyKey]||0)+1;
+    assert.deepEqual(counts,{enemy_1195_sfyin:1,enemy_1007_slime:1});
+  } finally { await rt.close?.(); }
+});
+
 test('DIY and transfer bondList operators count as 炎 in battle and round layers',{skip:!root,timeout:60000},async()=>{
   const paths=layout(root);
   const rt=await loadRuntime(paths,'V3_1_1');
