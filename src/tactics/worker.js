@@ -5,6 +5,8 @@ import { homedir } from 'node:os';
 import { layout, loadRuntime, makeContext, analyze } from './runtime.js';
 import { checkEntry, readFeed } from './feed.js';
 import { timeline, describe } from './replay.js';
+import { auditPredictions,compareForecast } from './prediction.js';
+import { forecast } from './forecast.js';
 import { profiles } from './placement.js';
 
 let paths, rows=[], current, runtime, active, timer, fingerprint, notice;
@@ -92,7 +94,15 @@ async function handle(msg) {
   }
   if (msg.type==='select' && !timer && Number.isInteger(msg.index)) return select(msg.index);
   if (!current || revision!==msg.revision) return;
-  if (msg.type==='reveal' && current.outcome?.length) send('observed',{values:current.outcome});
+  if (msg.type==='reveal' && current.outcome?.length) {
+    const prediction=forecast(current.effect,makeContext(runtime,current.entry),current.uid,!!current.advanced);
+    send('observed',{values:current.outcome,prediction,comparison:compareForecast(prediction,current.outcome)});
+  }
+  if (msg.type==='audit' && !timer) {
+    const report=auditPredictions(rows,entry=>entry.gameVersion===runtime.version && entry.seat===current.entry.seat
+      ? makeContext(runtime,checkEntry(entry)) : null);
+    send('audit',{report});
+  }
   if (msg.type==='cancel') { cancel(); send('stopped'); }
   if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
     profile=msg.profile;

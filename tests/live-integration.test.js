@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { auditPredictions } from '../src/tactics/prediction.js';
 import { forecast } from '../src/tactics/forecast.js';
 import { checkEntry } from '../src/tactics/feed.js';
 import { layout,loadRuntime,makeContext,analyze } from '../src/tactics/runtime.js';
@@ -20,6 +21,13 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.equal(rounds.length,15);
       const events=rows.filter(row=>row.effect);
       assert.equal(events.length,21);
+      const report=auditPredictions(rows,e=>makeContext(rt,checkEntry(e)));
+      assert.equal(report.reduce((n,r)=>n+r.total,0),events.length);
+      assert.deepEqual(report.find(r=>r.name==='拟态物质').certain,{n:1,hit:1});
+      if (mode==='single') {
+        // The observed refresh contains a duplicate outside the current model's primary window.
+        assert.deepEqual(report.find(r=>r.name==='人事部记录').misses,[13]);
+      }
       for (const {entry,uid,effect,outcome,advanced} of events) {
         assert.ok(outcome.length>0);
         const ctx=makeContext(rt,checkEntry(entry));

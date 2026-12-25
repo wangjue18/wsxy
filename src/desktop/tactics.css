@@ -73,3 +73,9 @@
 .target-text,.chips .tracked { color:var(--accent); }
 .chips .tracked { box-shadow:inset 0 0 0 1px var(--accent); }
 .dps-ref table { table-layout:fixed; margin:6px 0 14px; font-variant-numeric:tabular-nums; }
+.target-routes { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:12px; }
+.route-links { max-height:240px; overflow:auto; }
+.route-links button { display:block; text-align:left; font-size:13px; margin:5px 0; }
+.audit:not(:empty) { padding:8px 0; }
+.audit-report { overflow-x:auto; }
+.audit-report table { min-width:540px; font-variant-numeric:tabular-nums; }

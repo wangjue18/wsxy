@@ -1,3 +1,4 @@
+import { targetRoutes } from '../tactics/prediction.js';
 import { references, planAt } from '../core/lineup.js';
 import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
 import { profiles } from '../tactics/placement.js';
@@ -82,7 +83,24 @@ function boards(result,view) {
   return box;
 }
 
-const statusNames={certain:'规则确定',conditional:'有条件唯一',open:'候选范围',missing:'信息不足',blocked:'不可使用'};
+const statusNames={inclusion:'条件下必含',certain:'规则确定',conditional:'有条件唯一',open:'候选范围',missing:'信息不足',blocked:'不可使用'};
+function auditPanel(report) {
+  const box=group('audit-report');
+  if (!report.length) {box.append(el('p','这份回放没有可核对的道具使用或三连事件。'));return box;}
+  const table=el('table'), header=el('tr');
+  for (const label of ['效果','规则命中','条件命中','候选覆盖','未知','未符回合']) header.append(el('th',label));
+  table.append(header);
+  const fmt=metric=>metric.n?metric.hit+'/'+metric.n:'—';
+  for (const row of report) {
+    const tr=el('tr');
+    for (const v of [row.name,fmt(row.certain),fmt(row.conditional),fmt(row.coverage),row.unknown,
+      row.misses.join('、')||'—']) tr.append(el('td',v));
+    table.append(tr);
+  }
+  box.append(el('p','按回放原操作和使用前信息核对。分子为符合次数，分母为可核对次数。候选覆盖只说明实际结果符合候选及数量约束。'),table);
+  return box;
+}
+
 function forecasts(view,command) {
   const {ctx,inventory,effect,uid,advanced,offers}=view;
   const box=group('forecasts'), list=group('prediction-list'), reveal=group('reveal');
@@ -103,11 +121,42 @@ function forecasts(view,command) {
   }
   if (offers?.length) box.append(el('p','当前已公开选项　'+offers.join('、'),'tip'));
   const shortcuts=el('details',undefined,'shortcuts');
-  box.append(group('toolbar',chooser,label),shortcuts,el('p','包含未持有道具的假设推演。库存、抽取权重和随机选择可能影响结果。'+
+  const routes=group('target-routes');
+  let desired='';
+  const report=group('audit');
+  const audit=btn('核对整局预测',()=>command('audit'));
+  if (!view.follow) report.append(audit);
+  box.append(group('toolbar',chooser,label),routes,shortcuts,report,el('p','包含未持有道具的假设推演。库存、抽取权重和随机选择可能影响结果。'+
     (ctx.rosterKnown?'':'当前名单不完整。')+(ctx.warning||'')),list);
   function update() {
     list.replaceChildren();
     const wanted=new Set([...(view.plan?.wanted||[]),...(view.plan?.equipment||[])]);
+    const pool=new Set([...ctx.cards,...ctx.items,...ctx.units].map(c=>c.name));
+    for (const s of ctx.shop||[]) if (s.n) pool.add(s.n);
+    const sorted=[...pool].sort((a,b)=>Number(wanted.has(b))-Number(wanted.has(a))||a.localeCompare(b,'zh-CN'));
+    const goal=select('想获得的干员或装备',[['','选择想获得的干员或装备'],...sorted.map(n=>[n,(wanted.has(n)?'★ ':'')+n])],desired,v=>{
+      desired=v;renderRoutes();
+    });
+    const links=group('route-links');
+    function renderRoutes() {
+      links.replaceChildren();
+      if (!desired) return;
+      const results=targetRoutes(ctx,desired,gold.checked);
+      if (!results.length) {links.append(el('p','当前条件下未识别到可行途径。'));return;}
+      for (const r of results) {
+        const chance=r.chance===null ? (r.fallback?'只在补位池':'概率未知') :
+          r.chance===1 ? statusNames[r.status] : '等权估算 '+pct(r.chance);
+        const carrier=r.carrier?' · '+r.carrier+(r.elite?' ★':'')+' #'+r.uid:'';
+        links.append(btn(r.name+(r.advanced?' ★':'')+carrier+' · '+chance+(r.held?' · 持有':''),()=>{
+          if (r.uid!=null) {target=r.uid;chooser.value=String(target);update();}
+          const panel=list.children[items.indexOf(r.name)];
+          panel.open=true;panel.scrollIntoView({block:'nearest'});
+        }));
+      }
+      links.prepend(el('p','估算的是至少出现一次的机会，假设当前候选等权且库存充足。真实权重未知。'));
+    }
+    routes.replaceChildren(group('plan-strip',el('small','反查获取途径'),goal),links);
+    renderRoutes();
     const matches=narrowTargets(ctx,gold.checked);
     shortcuts.hidden=!matches.length;
     shortcuts.replaceChildren(el('summary','可缩小到唯一结果的目标 · '+matches.length+' 组'));
@@ -149,8 +198,15 @@ function forecasts(view,command) {
   }
   gold.onchange=update;
   update();
-  return {box,refresh:update,observed:({values})=>reveal.replaceChildren(el('strong',effect+' · 回放观测　'+values.join('、')),
-    el('small','使用后的选项或变化，仅供核对'))};
+  return {box,refresh:update,audit:({report:rows})=>report.replaceChildren(audit,auditPanel(rows)),
+    observed:({values,prediction,comparison})=>{
+      const label={certain:'规则预测',conditional:'有条件唯一预测',coverage:'候选范围',unknown:'无法核对'}[comparison.kind];
+      const verdict=comparison.kind==='unknown'?'':comparison.kind==='coverage' ?
+        (comparison.hit?' · 覆盖':' · 未覆盖') : (comparison.hit?' · 命中':' · 未命中');
+      const original=prediction.values?.length?'　'+prediction.values.join('、'):'';
+      reveal.replaceChildren(el('strong',effect+' · 原操作观测　'+values.join('、')),
+        el('small',label+original+verdict+'（按原目标和强化状态核对）'));
+    }};
 }
 
 function referencePanel(view,refs,id,change) {
@@ -227,6 +283,7 @@ export function createTactics(api,message,getState=()=>({})) {
   function render(view) {
     const {round,seat,gameVersion,ctx,board,pinned}=view;
     const control=group('toolbar'), pane=group('battle'), status=group('simulation-status'), output=group('');
+    view.follow=follow;
     const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();});
     const fc=forecasts(view,send);
     const a=btn('双目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
@@ -241,7 +298,7 @@ export function createTactics(api,message,getState=()=>({})) {
     switchTab(tab);
     if (!board.length) {
       pane.append(group('card',el('h2','当前局面无法推演'),el('p','需要本席普通回合的战前阵容、地图及波次。首领回合暂不支持自动摆位。')));
-      return {observed:fc.observed};
+      return {observed:fc.observed,audit:fc.audit};
     }
     const locks=new Set();
     const choose=select('推演档位',Object.entries(profiles).map(([key,p])=>[key,
@@ -269,7 +326,7 @@ export function createTactics(api,message,getState=()=>({})) {
     }
     const busy=on=>{run.disabled=on;cancel.hidden=!on;};
     return {
-      observed:fc.observed,
+      observed:fc.observed,audit:fc.audit,
       progress(m) {
         busy(true);
         const bar=el('progress'); bar.max=m.limit; bar.value=m.done;

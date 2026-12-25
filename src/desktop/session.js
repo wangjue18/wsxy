@@ -40,7 +40,7 @@ export class Session {
   command(type,{index,revision,profile,locked=[]}={}) {
     if (type==='close') return this.close();
     if (!this.child?.connected) throw Error('请重新打开回放或实时数据');
-    if (!['select','run','cancel','reveal'].includes(type) ||
+    if (!['select','run','cancel','reveal','audit'].includes(type) ||
         (type==='select' && (!Number.isInteger(index) || index<0 || index>620)) ||
         (type==='run' && (!['quick','normal','deep'].includes(profile) ||
           !Array.isArray(locked) || locked.length>36 || !locked.every(Number.isSafeInteger)))) throw Error('无效推演操作');
