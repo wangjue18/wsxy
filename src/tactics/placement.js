@@ -128,17 +128,25 @@ export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
   const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || a.changes-b.changes);
   const best = ranked[0];
   const stack = ranked.find(x=>x!==guard && order(x,best)===0 && (display || x.changes===best.changes)) || best;
-  return { guard, stack, same:guard === stack, eligible:ranked.length, bond, cap,
+  // Minimize the larger relative sacrifice between the two feasible extremes.
+  const safe=ranked.toSorted(guardOrder)[0];
+  const loss=s=>Math.max(
+    (s.leaks-safe.leaks)/(best.leaks-safe.leaks || 1),
+    (gain(best)-gain(s))/(gain(best)-gain(safe) || 1)
+  );
+  const balance=ranked.toSorted((a,b)=>loss(a)-loss(b) || guardOrder(a,b))[0];
+  return { guard, stack, balance, same:guard === stack, eligible:ranked.length, bond, cap,
     alternative:guard === stack ? ranked[1] || null : null };
 }
 
 // Compare a pre-selected baseline and recommendations on a fresh, fixed set of
 // seeds. Do not promote a new winner using these samples or mix in search runs.
 export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>{}) {
-  const {guard,stack,same,alternative}=rankLayouts(scores,filters);
+  const {guard,stack,balance,same,alternative}=rankLayouts(scores,filters);
   const selected=[['baseline',scores[0]],['guard',guard]];
   if (!same) selected.push(['stack',stack]);
   else if (alternative) selected.push(['alternative',alternative]);
+  selected.push(['balance',balance]);
   const seeds=Object.freeze([1001,1002,1003,1004,1005,1006]);
   const cache=new Map(), results={};
   const total=new Set(selected.map(([,s])=>signature(s.board))).size;
@@ -183,9 +191,10 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(candidate);
     if (scores.length >= Math.ceil(limit * .65)) break;
   }
-  const { guard, stack } = rankLayouts(scores,{},false);
+  const { guard, stack, balance } = rankLayouts(scores,{},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
   if (guard !== stack) sources.push(neighbors(stack.board, legal, rules, 2));
+  if (balance!==guard && balance!==stack) sources.push(neighbors(balance.board,legal,rules,3));
   while (scores.length < limit && sources.length) {
     const it = sources.shift();
     const next = it.next();

@@ -27,11 +27,11 @@ test('verification holds out all seeds and never feeds changed outcomes back int
   const report=await verifyLayouts(scores,{},async ([unit],seeds)=>{
     calls.push([unit.y,seeds]);return seeds.map(()=>({leaks:unit.y===2?0:10,gains:{A:4}}));
   },undefined,v=>progress.push(v));
-  assert.equal(calls.length,3);assert.equal(report.seeds,6);
-  assert.deepEqual(calls.map(c=>c[0]),[2,3,4]);
+  assert.equal(calls.length,4);assert.equal(report.seeds,6);
+  assert.deepEqual(calls.map(c=>c[0]),[2,3,4,5]);
   assert.ok(calls.every(c=>c[1]===calls[0][1]));
   assert.ok(calls[0][1].every(n=>n>Math.max(...Object.values(profiles).map(p=>p.seeds))));
-  assert.equal(progress.at(-1).done,3);
+  assert.equal(progress.at(-1).done,4);
   assert.equal(report.results.guard.leaks,10);
   assert.equal(safe.leaks,0);assert.equal(rankLayouts(scores).guard,safe);
 });
@@ -76,4 +76,14 @@ test('limit worst leaks alone or alongside mean and recheck on fresh runs',async
   assert.ok(results.stack.leaks<results.baseline.leaks);
   assert.equal(meetsRiskCap(results.stack,results.baseline,results.guard,'both'),false);
   assert.equal(meetsRiskCap(results.stack,results.baseline,results.guard,'worst'),false);
+});
+
+test('balanced layout minimizes relative tradeoff, follows caps and is independently checked',async()=>{
+  const mid=score(8,2,7,0);
+  const pool=[base,safe,max,mid];
+  assert.equal(rankLayouts(pool).balance,mid);
+  assert.equal(rankLayouts(pool,{cap:'guard'}).balance,safe);
+  const report=await verifyLayouts(pool,{},async ([unit],seeds)=>seeds.map(()=>({leaks:unit.y,gains:{}})));
+  assert.equal(report.results.balance.leaks,8);
+  assert.equal(report.total,4);
 });

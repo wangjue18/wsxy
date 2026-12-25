@@ -73,21 +73,23 @@ function resultPanel(label,score,result,view,style) {
   return panel;
 }
 function boards(result,view) {
-  const {baseline,guard,stack,alternative}=result;
+  const {baseline,guard,stack,balance,alternative}=result;
   const original=el('details');
   original.append(el('summary','原摆位　平均漏怪 '+num(baseline.leaks)+'　平均新增 '+num(baseline.layers)+' 层'),
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
-  if (result.cap!=='any') box.append(el('p','符合叠层方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
+  if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
   }
   const target=result.bond?(view.ctx.bondNames[result.bond]||result.bond)+'叠层最高':'叠层最高';
-  const pair=group('pair',resultPanel(result.same?'漏怪最少 · '+target:'漏怪最少',guard,result,view,'guard'));
+  const pair=group('pair',resultPanel(result.same?'保血 · 漏怪最少 · '+target:'保血 · 漏怪最少',guard,result,view,'guard'));
   if (!result.same) pair.append(resultPanel(target,stack,result,view,'stack'));
   else if (alternative) pair.append(resultPanel('备选 · 按叠层排序',alternative,result,view,'stack'));
-  box.append(pair,el('p','位置按 (x,y) 标注，左下角为 (2,2)，向上 x 增加，向右 y 增加。高台用斜纹表示，描边表示调整，箭头表示朝向。'),
+  if (balance===guard || balance===stack) box.append(el('p','平衡方案与'+(balance===guard?'保血':'叠层')+'方案同位。','tip'));
+  else pair.append(resultPanel('平衡 · 兼顾保血与叠层',balance,result,view,'guard'));
+  box.append(el('p','平衡方案在符合限制的摆位中，尽量缩小平均漏怪和目标叠层相对各自最优值的最大差距。'),pair,el('p','位置按 (x,y) 标注，左下角为 (2,2)，向上 x 增加，向右 y 增加。高台用斜纹表示，描边表示调整，箭头表示朝向。'),
     el('p','叠层统计本场各盟约平均新增层数之和。结果受推演模型与抽样影响。'));
   if (result.assumptions.length) box.append(el('p',result.assumptions.join(' · '),'tip'));
   return box;
@@ -97,7 +99,7 @@ const statusNames={inclusion:'条件下必含',certain:'规则确定',conditiona
 function searchPanel(raw,view,verify) {
   const chart=group(''), report=group('validation');
   const filters={bond:'',cap:'any'};
-  const cap=select('叠层方案漏怪限制',[
+  const cap=select('叠层与平衡方案漏怪限制',[
     ['any','不限漏怪'],['baseline','平均漏怪不高于原位'],['guard','只看平均漏怪最少的摆位'],
     ['worst','单次最多漏怪不高于原位'],['both','平均和单次最多漏怪均不高于原位']
   ],filters.cap,value=>{filters.cap=value;refresh();});
@@ -124,7 +126,7 @@ function searchPanel(raw,view,verify) {
   }
   function verified({results,seeds,total}) {
     busy(false);
-    const labels={baseline:'原摆位',guard:'漏怪方案',stack:'叠层方案',alternative:'备选方案'};
+    const labels={baseline:'原摆位',balance:'平衡方案',guard:'保血方案',stack:'叠层方案',alternative:'备选方案'};
     if (!results.stack) labels.guard='两项目标同解';
     const table=el('table'), head=el('tr');
     const goal=filters.bond ? (view.ctx.bondNames[filters.bond]||filters.bond)+'叠层' : '总叠层';
@@ -140,6 +142,7 @@ function searchPanel(raw,view,verify) {
     if (results.guard.leaks>results.baseline.leaks) flags.push('漏怪方案高于原位');
     if (targetGain(winner,filters.bond)<targetGain(results.baseline,filters.bond)) flags.push('叠层方案低于原位');
     if (!meetsRiskCap(winner,results.baseline,results.guard,filters.cap)) flags.push('叠层方案超过漏怪限制');
+    if (!meetsRiskCap(results.balance,results.baseline,results.guard,filters.cap)) flags.push('平衡方案超过漏怪限制');
     report.replaceChildren(table,el('p',total+' 个不同摆位各复测 '+seeds+' 次，使用另一批固定模拟条件。相同摆位共用结果。下方保留原搜索评分。'));
     if (flags.length) report.append(el('p','复测提示　'+flags.join('，'),'tip'));
   }
@@ -366,7 +369,7 @@ export function createTactics(api,message,getState=()=>({})) {
     let search;
     const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();search?.bondOptions();});
     const fc=forecasts(view,send);
-    const a=btn('双目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
+    const a=btn('三目标摆位',()=>switchTab('battle')), b=btn('随机结果 · '+effects.length,()=>switchTab('forecast'));
     function switchTab(key) {
       tab=key;
       a.classList.toggle('chosen',tab==='battle'); b.classList.toggle('chosen',tab==='forecast');
