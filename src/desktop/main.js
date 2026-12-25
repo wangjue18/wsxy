@@ -6,7 +6,7 @@ import {spawn} from 'node:child_process';
 import {Session} from './session.js';
 import {registry} from '../plugins/index.js';
 import {Store} from '../core/store.js';
-import {embeddedLive,embeddedModules,resolveLiveLocation} from '../tactics/embedded.js';
+import {embeddedUpstream,embeddedModules,resolveLiveLocation} from '../tactics/embedded.js';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const exporterPath=fileURLToPath(new URL('../tactics/exporter.cjs',import.meta.url));
@@ -28,7 +28,7 @@ app.whenReady().then(()=>{
   handler('state',async()=>({plugins:registry.list(),embedded:embeddedModules(),...await store.read()}));
   handler('choose-exe',async id=>{
     const p=registry.get(id);
-    if(embeddedLive()?.id===id) throw Error(p.name+' 已内置于 WSYX，无需选择外部程序');
+    if(embeddedUpstream(id)) throw Error(p.name+' 已内置于 WSYX，无需选择外部程序');
     if(process.platform!=='win32') throw Error('此模块的上游发行版需要 Windows');
     const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});
     if(chosen.canceled) return false;
@@ -38,16 +38,19 @@ app.whenReady().then(()=>{
   });
   handler('launch',async id=>{
     const p=registry.get(id);
-    const live=embeddedLive();
-    if(live?.id===id){
-      if(!live.appExe) throw Error('内置 '+p.name+' 程序尚未完整构建，请重新安装 WSYX 或运行 npm run build:live');
-      const env={...process.env,WSYX_EXPORT:'1',WSYX_EXPORT_MODULE:exporterPath};
+    const bundled=embeddedUpstream(id);
+    if(bundled){
+      if(!bundled.appExe) throw Error('内置 '+p.name+' 程序尚未完整构建，请重新安装 WSYX 或运行 npm run build:'+(id==='arknights-live'?'live':'stronghold'));
+      const env={...process.env};
       delete env.ELECTRON_RUN_AS_NODE;
+      if(id==='arknights-live'){ env.WSYX_EXPORT='1'; env.WSYX_EXPORT_MODULE=exporterPath; }
       await new Promise((resolve,reject)=>{
-        const child=spawn(live.appExe,[],{cwd:dirname(live.appExe),env,shell:false,detached:true,stdio:'ignore',windowsHide:false});
+        const child=spawn(bundled.appExe,[],{cwd:dirname(bundled.appExe),env,shell:false,detached:true,stdio:'ignore',windowsHide:false});
         child.once('error',reject);child.once('spawn',()=>{child.unref();resolve();});
       });
-      return '已启动内置 '+p.name+' 并开启只读局面导出；请在内置程序中确认监听与连接状态。';
+      return id==='arknights-live'
+        ? '已启动内置 '+p.name+' 并开启只读局面导出；请在内置程序中确认监听与连接状态。'
+        : '已启动内置 '+p.name+'；请在内置程序窗口中确认运行状态。';
     }
     const path=(await store.read()).paths[id];
     if(process.platform!=='win32'||!path||basename(path).toLowerCase()!==p.exe.toLowerCase()||!(await stat(path)).isFile()) throw Error('未配置有效的 Windows 上游程序');

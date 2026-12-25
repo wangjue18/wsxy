@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>StrongholdAssistant</AssemblyName>
+    <AssemblyTitle>高效雅雅·卫戍协议助手</AssemblyTitle>
+    <Product>高效雅雅·卫戍协议助手</Product>
+    <ApplicationIcon>../../branding/icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Resource Include="../../branding/icon.ico" Link="icon.ico" />
+    <ProjectReference Include="../ASPAssistant.Core/ASPAssistant.Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.22.1" />
+    <Content Include="../../data/**/*" Link="data/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../ui/dist/**/*" Link="ui/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 干员和皮肤头像由数据更新器补充；Pith 同名头像以数据目录为准。 -->
+    <DataOperatorIcons Include="../../data/operator_icons/*.webp" />
+    <Content Remove="@(DataOperatorIcons->'../ui/dist/assets/data/operators/%(Filename)%(Extension)')" />
+    <Content Include="@(DataOperatorIcons)" Link="ui/assets/data/operators/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../data/skins/*.webp" Link="ui/assets/data/skins/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../data/skills/skchr_acast_1.webp;../../data/skills/skchr_pithst_1.webp" Link="ui/assets/data/skills/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../data/modules/uniequip_002_pithst.webp" Link="ui/assets/data/modules/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <LiveInputs Include="../replay/**/*.ts;../replay/**/*.mts;../replay/**/*.mjs;../replay/**/*.json;../ui/package-lock.json" />
+    <EmbeddedResource Include="../../out/embedded/live.js" LogicalName="Stronghold.Live.js" />
+  </ItemGroup>
+  <!-- 权重仅供本地非商业验证。正式构建和发布不加载、不复制。 -->
+  <PropertyGroup Condition="'$(WithPlacementModel)' == 'true' and '$(ReleaseBuild)' != 'true'">
+    <DefineConstants>$(DefineConstants);SA_PLACEMENT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithPlacementModel)' == 'true' and '$(ReleaseBuild)' != 'true'">
+    <Content Include="../../out/placement-local/sa_placement.dll;../../out/placement-local/placement-v0.2.0.genrs;../../out/placement-local/NOTICE.txt"
+             Link="placement/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Target Name="BuildLiveEngine" BeforeTargets="PrepareForBuild" Inputs="@(LiveInputs)" Outputs="../../out/embedded/live.js">
+    <Exec Command="node ../replay/build-embedded.mjs" />
+  </Target>
+  <Target Name="RequireBuiltUi" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/../ui/dist/index.html')" Text="界面产物不存在，请先运行 npm --prefix src/ui run build" />
+  </Target>
+</Project>

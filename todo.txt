@@ -3,7 +3,7 @@ WSYX 内置上游程序方向：思路与 TODO
 
 分支：feat/embedded-upstreams
 起点：8e66452（main）
-状态：第一阶段（内置 Arknights Live）已实现并完成本机/打包验证；第二、三阶段未开始。实施记录见 docs/EMBEDDED.md 与 git 提交历史。
+状态：第一阶段（内置 Arknights Live）与第二阶段（内置 StrongholdAssistant 自包含程序）已实现并完成本机/打包验证；统一界面/关闭生命周期与 ArkDPS 未开始。实施记录见 docs/EMBEDDED.md 与 git 提交历史。
 说明：待办项 [x] 表示已完成并有对应代码/验证，[ ] 表示尚未开始。
 
 一、要解决的问题
@@ -87,15 +87,16 @@ WSYX 内置上游程序方向：思路与 TODO
 
 第二阶段：内置 StrongholdAssistant
 ----------------------------------
-- [ ] 固定参考版本 v1.5.0（C#/.NET 8、WPF、WebView2、Svelte 5/TS）。
-- [ ] 用 .NET 自包含发布把运行时、依赖和程序打成包内组件；确认 WebView2 运行库在目标 Windows 基线的可用性/分发方式。
-- [ ] 由 WSYX 按需启动和关闭，用户不再单独安装或选 exe；先保证它的原生窗口/功能可用，再逐步对接统一界面。
-- [ ] 核对其 GPL-3.0-only 与 NOTICE 要求；确认哪些资产不能打包（例如 AlphaArk 权重不随包发布，不擅自引入）。
+- [x] 固定参考版本 v1.5.0（C#/.NET 8、WPF、WebView2、Svelte 5/TS），基线 7deea81f2eca54d3bf0c5391ed3ef67f1a48d981，源码构建所需文件纳入 upstreams/stronghold-assistant。
+- [x] 用 .NET 8 SDK 自包含发布把运行时、依赖和程序打成包内组件（out/embed-publish，约 440 MB），随包带数据、界面、许可与 VC++ 运行库；运行仍依赖系统 WebView2（实机 159.0.4402.78 验证已加载）。
+- [x] 由 WSYX 模块管理按需启动内置自包含程序，用户不再单独安装、配置 .NET 或选 exe；smoke test 启动出「高效雅雅·卫戍协议助手」窗口并响应，日志显示界面导航及干员/装备目录加载成功。
+- [x] 核对其 GPL-3.0-only 与 NOTICE 要求：打包保留 LICENSE、LICENSE.upstream、NOTICE、ASSETS.md、app/licenses 与 WSYX-FORK-NOTICE.txt；只纳入上游公开仓库跟踪文件，不擅自引入 AlphaArk 原始权重。
 - [ ] 明确阵容、商店、路径等功能哪些先内置运行、哪些后续用统一事件合同重写进 WSYX。
+- [ ] WSYX 统一关闭/托盘生命周期与直接嵌入统一界面仍待做；当前只启动它自己的原生窗口，关闭由用户在内置程序中操作（上游默认可能按其设置请求管理员权限）。
 
 第三阶段：ArkDPS（受许可约束，最后做）
 -------------------------------------
-- [ ] 先确认 Tim23333 Non-Commercial Software License 1.0 是否允许随 WSYX 再分发、需要何种声明/授权；未明确前不纳入安装包。
+- [ ] 先确认 Tim23333 Non-Commercial Software License 1.0 是否允许随 WSYX 再分发、需要何种声明/授权；未明确前不纳入安装包（目前仍未内置，这是唯一保留的外部可选程序入口；历史文件可直接导入）。
 - [ ] 若许可允许：固定基线版本，处理 Python + .NET 10 的自包含打包（嵌入式 Python/打包器 + .NET 自包含），作为包内 sidecar 自动管理。
 - [ ] 若不允许：不内置其代码/二进制，保留用户自行获取的选项，或用 WSYX 自有实现替代所需统计能力。
 - [ ] 任何情况下都不改变上游的许可边界，不把“独立进程”当作绕过许可的理由。

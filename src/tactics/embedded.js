@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const embeddedLiveVersion = '0.3.1';
+export const embeddedStrongholdVersion = '1.5.0';
 
 const moduleAppRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const has = (root, ...parts) => existsSync(join(root, ...parts));
@@ -51,9 +52,43 @@ export function embeddedLive(options = {}) {
   return null;
 }
 
+function strongholdAt(root, mode) {
+  const exe = join(root, 'StrongholdAssistant.exe');
+  if (!existsSync(exe) ||
+      !has(root, 'app', 'StrongholdAssistant.exe') ||
+      !has(root, 'app', 'sa.exe') ||
+      !has(root, 'ui', 'index.html') ||
+      !has(root, 'data', 'operators.json') ||
+      !has(root, 'app', 'licenses', 'SOURCE.txt')) return null;
+  return { id: 'stronghold-assistant', version: embeddedStrongholdVersion, mode, root, location: exe, appExe: exe };
+}
+
+export function embeddedStronghold({ resourcesPath = process.resourcesPath, appRoot = moduleAppRoot } = {}) {
+  const roots = [];
+  const bundled = resourcesPath ? resolve(resourcesPath, 'upstreams', 'stronghold-assistant') : null;
+  if (bundled) roots.push(bundled);
+  roots.push(join(appRoot, 'upstreams', 'stronghold-assistant', 'out', 'embed-publish'));
+  roots.push(join(appRoot, 'upstreams', 'stronghold-assistant'));
+  for (const root of roots.map(path => resolve(path))) {
+    const info = strongholdAt(root, root === bundled ? 'bundled' : 'dev-build');
+    if (info) return info;
+  }
+  return null;
+}
+
+export function embeddedUpstream(id, options = {}) {
+  if (id === 'arknights-live') return embeddedLive(options);
+  if (id === 'stronghold-assistant') return embeddedStronghold(options);
+  return null;
+}
+
 export function embeddedModules(options = {}) {
+  const modules = {};
   const live = embeddedLive(options);
-  return live ? { 'arknights-live': { version: live.version, canLaunch: !!live.appExe, mode: live.mode } } : {};
+  if (live) modules['arknights-live'] = { version: live.version, canLaunch: !!live.appExe, mode: live.mode };
+  const stronghold = embeddedStronghold(options);
+  if (stronghold) modules['stronghold-assistant'] = { version: stronghold.version, canLaunch: !!stronghold.appExe, mode: stronghold.mode };
+  return modules;
 }
 
 export function resolveLiveLocation({ configured, env = process.env, isPackaged = false, embedded = embeddedLive() } = {}) {

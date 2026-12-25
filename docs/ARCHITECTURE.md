@@ -16,7 +16,7 @@
 
 第一阶段实际结构：Electron 主进程负责原生文件选择、模块启动、持久化；隔离的 preload 仅暴露固定业务动作；renderer 不具备 Node 或网络访问权限。core/registry 维护静态可信插件和导入入口，core/store 串行、原子替换本机 JSON 状态；plugins/ 中每个源单独实现解析器。未来改用 SQLite 和独立长运行 worker 时保持相同业务接口。
 
-内置上游分支新增 `tactics/embedded.js`：打包态只解析随包分发的 `resources/upstreams/arknights-live`，忽略环境变量和用户旧路径；开发态优先仓库内 `upstreams/arknights-live` 的构建产物，`WSYX_LIVE_ROOT` 仅作开发对照覆盖。Arknights Live 已从外部可选插件升级为带自有源码 fork 的内置 sidecar；StrongholdAssistant/ArkDPS 仍沿用下面的外部登记契约。
+内置上游分支新增 `tactics/embedded.js`：打包态只解析随包分发的 `resources/upstreams/arknights-live` 与 `resources/upstreams/stronghold-assistant`，忽略环境变量和用户旧路径；开发态优先仓库内两个 fork 的构建产物（Live `release/win-unpacked`、StrongholdAssistant `out/embed-publish`），`WSYX_LIVE_ROOT` 仅作 Live 开发对照覆盖。Arknights Live 与 StrongholdAssistant 已从外部可选插件升级为带自有源码 fork 的内置 sidecar（前者完整 Electron 程序+战术引擎，后者 .NET 自包含程序）；只有 ArkDPS 仍沿用下面的外部登记契约。
 
 ## 当前插件契约
 

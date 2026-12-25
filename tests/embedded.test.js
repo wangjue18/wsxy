@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { embeddedLive, embeddedModules, resolveLiveLocation } from '../src/tactics/embedded.js';
+import { embeddedLive, embeddedStronghold, embeddedUpstream, embeddedModules, resolveLiveLocation } from '../src/tactics/embedded.js';
 
 function temp(t) {
   const dir = mkdtempSync(join(tmpdir(), 'wsyx-embedded-'));
@@ -66,4 +66,38 @@ test('packaged builds only trust built-in Live and ignore user paths or environm
   assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/user/live.exe', env: { WSYX_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), live.location);
   assert.equal(resolveLiveLocation({ embedded: null, configured: 'C:/user/live.exe', env: { WSYX_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), null);
   assert.equal(resolveLiveLocation({ embedded: null, configured: 'C:/user/live.exe', env: {}, isPackaged: false }), 'C:/user/live.exe');
+});
+
+function strongholdTree(root) {
+  touch(root, 'StrongholdAssistant.exe');
+  touch(root, 'app', 'StrongholdAssistant.exe');
+  touch(root, 'app', 'sa.exe');
+  touch(root, 'ui', 'index.html');
+  touch(root, 'data', 'operators.json');
+  touch(root, 'app', 'licenses', 'SOURCE.txt');
+}
+
+test('packaged StrongholdAssistant resolves its self-contained built-in sidecar', t => {
+  const base = temp(t);
+  const resources = join(base, 'resources');
+  strongholdTree(join(resources, 'upstreams', 'stronghold-assistant'));
+  const info = embeddedStronghold({ resourcesPath: resources, appRoot: join(base, 'app') });
+  assert.equal(info.id, 'stronghold-assistant');
+  assert.equal(info.version, '1.5.0');
+  assert.equal(info.mode, 'bundled');
+  assert.equal(info.appExe, join(resources, 'upstreams', 'stronghold-assistant', 'StrongholdAssistant.exe'));
+  assert.equal(embeddedUpstream('stronghold-assistant', { resourcesPath: resources, appRoot: join(base, 'app') }).appExe, info.appExe);
+});
+
+test('development StrongholdAssistant resolves the vendored self-contained publish output', t => {
+  const base = temp(t);
+  const root = join(base, 'app', 'upstreams', 'stronghold-assistant');
+  strongholdTree(join(root, 'out', 'embed-publish'));
+  const info = embeddedStronghold({ resourcesPath: join(base, 'resources'), appRoot: join(base, 'app') });
+  assert.equal(info.mode, 'dev-build');
+  assert.equal(info.appExe, join(root, 'out', 'embed-publish', 'StrongholdAssistant.exe'));
+  // Missing launcher/host files must never be advertised as launchable.
+  const partial = join(base, 'partial');
+  touch(partial, 'StrongholdAssistant.exe');
+  assert.equal(embeddedStronghold({ resourcesPath: join(partial, 'resources'), appRoot: partial }), null);
 });

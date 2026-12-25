@@ -4,9 +4,9 @@
 
 ## Windows x64 免安装包 · v0.3.0（内置上游分支）
 
-右键 ZIP 选择「全部解压」，再双击文件夹内的 **WSYX.exe**。保留同目录的资源和 DLL。内含 Electron 与从自有 fork 构建的 **Arknights Live v0.3.1**，无需安装 Node.js、无需另行下载或配置 Arknights Live，也无需给上游源码打实时导出补丁。程序未做 Windows 代码签名，配置和历史摘要保存在当前用户目录。
+右键 ZIP 选择「全部解压」，再双击文件夹内的 **WSYX.exe**。保留同目录的资源和 DLL。内含 Electron、从自有 fork 构建的 **Arknights Live v0.3.1**，以及自包含发布的 **StrongholdAssistant v1.5.0**。无需安装 Node.js 或 .NET，无需另行下载、配置 Arknights Live / StrongholdAssistant，也无需给上游源码打实时导出补丁。程序未做 Windows 代码签名，配置和历史摘要保存在当前用户目录。
 
-StrongholdAssistant 与 ArkDPS 仍是按需单独配置的外部模块，尚未内置；它们的历史文件导入不要求先安装对应程序。
+只有 ArkDPS 仍是可选外部模块，尚未内置（其非商业许可需要先确认是否允许再分发）；BattleRecord JSON 历史文件导入不要求先安装它。
 
 [Codex 交接说明](docs/HANDOFF.md) 包含已提交阶段、测试方法、已知问题和后续工作。当前源码可使用分阶段阵容计划与关联实战对照，反查随机目标、核对回放结果，并按盟约和漏怪上限筛选方案、独立复测。
 
@@ -16,50 +16,47 @@ StrongholdAssistant 与 ArkDPS 仍是按需单独配置的外部模块，尚未�
 - **三目标摆位** 使用内置 Live 的模拟引擎，按平均漏怪最少、平均新增盟约层数最高、两者平衡分别推荐。支持原位对照、锁定干员、朝向、三档搜索、取消及并列方案。
 - **十类随机效果** 可查看规则确定结果、有条件唯一结果、可选范围和回放观测。未公开的随机选择无法提前保证命中。工作台能一次列出当前阵容里可缩小到唯一结果的目标。
 - **实时局面** 在「模块管理 → Arknights Live → 启动内置程序」后，内置 Live 会自动启用本地只读导出，工作台可跟随本席休整期。该能力仍待 Windows 游戏实机、联机时延和快速换局验证。
+- **StrongholdAssistant** 在「模块管理 → StrongholdAssistant → 启动内置程序」直接启动包内自包含程序，使用它自己的窗口进行阵容、商店、路线、图鉴与版面识别等功能；不需要用户寻找 exe 或配置 .NET。它自带的阵容计划、MatchRecord 历史摘要仍按原有方式与 WSYX 对照。
 
 ## 模块与边界
 
-- 一个独立设计的 Windows 桌面工作台。Arknights Live 已内置并由 WSYX 自动定位；另外两个上游仍保留可选的程序选择与启动入口。
+- 一个独立设计的 Windows 桌面工作台。Arknights Live 与 StrongholdAssistant 均已内置并由 WSYX 自动定位；只有 ArkDPS 保留可选的外部程序选择与启动入口。
 - 内置 Arknights Live 是 [upstreams/arknights-live](upstreams/arknights-live) 下的自有 fork，基线为上游 `d0ad634639818660bf15aa88abaeb30b249950cb`（v0.3.1）。主进程只有一处行为改动：供 WSYX 启动时开启的只读导出钩子；另外在打包配置中补充了首领评测脚本、引擎/数据与 CommonJS 作用域文件。详见 [内置上游说明](docs/EMBEDDED.md)。
+- 内置 StrongholdAssistant 是 [upstreams/stronghold-assistant](upstreams/stronghold-assistant) 下的上游 v1.5.0 fork（基线提交 `7deea81f2eca54d3bf0c5391ed3ef67f1a48d981`），保留上游运行时行为，由 .NET 8 SDK 自包含发布并随包携带数据、界面、许可证与 VC++ 运行库。它运行时需要系统 WebView2（Windows 11 自带，Windows 10 通常已装）；在部分机器上按它自己的设置会请求管理员权限以识别/叠加游戏窗口。
 - Arknights Live JSONL、StrongholdAssistant MatchRecord JSON（单条或数组）、ArkDPS BattleRecord JSON 的历史摘要导入。
 - 本地持久化、导入去重、来源标记、伤害/治疗/护盾摘要、每回合资金、手动关联多来源记录。
 - 未知与零值分开；没有可靠完整累计采样不计算全程 DPS/HPS。
-- 分发包包含修改后的 Arknights Live（GPL-3.0-or-later）及其自带数据/素材，不包含 AlphaArk 原始权重，也不包含 StrongholdAssistant、ArkDPS 的二进制；内置 Live 的旁路监听与 HUD 属于它自己的独立程序，由用户显式启动。WSYX 本身不注入或自动操作游戏。
-- 已用 Live V3_1_1 匿名单人、多人回放验证战术逻辑。Windows 实机、实际联机时延和其他上游导出仍待实测。
+- 分发包包含修改后的 Arknights Live（GPL-3.0-or-later）及其数据/素材，以及自包含的 StrongholdAssistant（GPL-3.0-only，含其上游第三方声明）；不包含 ArkDPS 的二进制及源码，也未引入其许可之外的代码。两个内置程序各自的原生窗口、旁路监听或 HUD 属于它们自己的功能，由用户显式点击启动；WSYX 本身不注入或自动操作游戏。
+- 已用 Live V3_1_1 匿名单人、多人回放验证战术逻辑。Windows 实机对局、实际联机时延、StrongholdAssistant 识别/覆盖层效果和其他上游导出仍待实测。
 
 ## 开发运行
 
-建议 Windows 10/11 x64、Node.js 22 或更新版本。
+建议 Windows 10/11 x64、Node.js 22 或更新版本；构建内置上游还需要 MSVC C++ 工具链与 .NET 8 SDK。
 
 ```powershell
 git clone https://github.com/wangjue18/wsyx.git
 cd wsyx
 npm install
-npm run build:live   # 首次需要：从 upstreams/arknights-live 编译内置引擎、原生工具并打包 sidecar
+npm run build:upstreams   # 首次需要：构建内置 Live 与 StrongholdAssistant sidecar
 npm test
 npm run check
 npm start
 ```
 
-`npm run build:live` 需要 Node.js 22+、上游锁定依赖（`npm ci`，安装在其 fork 目录的 node_modules，已被忽略）以及 MSVC C++ 工具链（脚本会通过 vswhere 自动加载 Visual Studio x64 环境）。它依次执行上游 TypeScript/UI 构建、原生工具编译与 electron-builder `--dir` 打包，产物在 `upstreams/arknights-live/release/win-unpacked/`，该目录同样不入库。
+- `npm run build:live` 需要 Node.js 22+、上游锁定依赖（`npm ci`，安装在其 fork 目录的 node_modules，已被忽略）以及 MSVC C++ 工具链（脚本通过 vswhere 自动加载 Visual Studio x64 环境）。它执行 TypeScript/UI 构建、原生工具编译与 electron-builder `--dir` 打包，产物在 `upstreams/arknights-live/release/win-unpacked/`，不入库。
+- `npm run build:stronghold` 需要 .NET 8 SDK（不在 PATH 时可用 `WSYX_DOTNET` 指向 `dotnet.exe`）、Node.js 22+ 与 Windows x64。它构建 Svelte 界面、`dotnet publish` 自包含宿主和命令行、编译小启动器、复制许可与 VC++ 运行库并裁剪非 Windows 运行时，产物在 `upstreams/stronghold-assistant/out/embed-publish/`，不入库。`npm run build:upstreams` 依次执行两者。
+- `npm start` 时 WSYX 会自动使用仓库内两个 fork 的构建产物；`WSYX_LIVE_ROOT` 仅作为开发期对照其他 Live 源码目录的临时覆盖，打包后的程序完全忽略它和用户旧配置。
 
-开发运行 `npm start` 时，WSYX 会自动把该 fork 的构建产物作为内置 Live 使用；`WSYX_LIVE_ROOT` 仅作为开发期对照其他 Live 源码目录的临时覆盖，打包后的程序完全忽略它和用户旧配置。
-
-StrongholdAssistant 与 ArkDPS 仍需自行从原项目发布页获取，尚未纳入内置构建：
-
-- [StrongholdAssistant](https://github.com/LBEILC/StrongholdAssistant/releases)
-- [ArkDPS](https://github.com/ChildeRolando/ArkDPS/releases)
-
-在模块管理选定对应 exe 并按需启动。它们不会自动启动或提权，工作台也不会验证其是否已连接游戏。内置 Live 的引擎、模拟器与评测脚本来自包内固定可信路径；打包态不再执行用户选择目录中的引擎代码。同时运行重叠监听工具前，请确认各自的资源和权限要求。
+只有 ArkDPS 作为外部可选模块保留，从原项目发布页按需获取：[ArkDPS](https://github.com/ChildeRolando/ArkDPS/releases)。它不会自动启动，工作台也不会验证其是否已连接游戏。内置 Live 的引擎、模拟器与评测脚本来自包内固定可信路径；打包态不再执行用户选择目录中的引擎代码。
 
 在模块管理中导入对应历史文件（每文件最大 64 MiB），随后从历史与复盘中选择记录查看摘要或手动关联。历史摘要中的 Live 记录仅统计帧数与时长，战术页另行读取源文件。StrongholdAssistant 只接受 MatchRecord 结构。ArkDPS 支持 schema_version=1 的基础字段，复杂版本/结算还原尚待实测。导入源文件保持不变，工作台仅保存规范摘要（包括来自源文件的干员名称、阵容名等），不上传历史或认证数据。
 
 ## 构建 Windows x64 免安装包
 
-先构建内置 Live（若尚未构建），再使用 Python 3.10 或更新版本运行打包脚本。脚本仅使用标准库，下载并核验固定版本的 Electron Windows 运行时，并把 `release/win-unpacked` 的完整内置 Live 与 WSYX 自身代码一起打进 ZIP；缺少内置产物会直接失败。已有官方压缩包时可追加 `--runtime <文件路径>` 离线构建。构建产物是 `dist/` 下的 ZIP 和 SHA-256 校验文件。升级 Electron 时须同步更新脚本中的官方校验值。
+先构建两个内置上游（若尚未构建），再使用 Python 3.10 或更新版本运行打包脚本。脚本仅使用标准库，下载并核验固定版本的 Electron Windows 运行时，并把内置 Live、内置 StrongholdAssistant 与 WSYX 自身代码一起打进 ZIP；缺少任一内置产物会直接失败。已有官方压缩包时可追加 `--runtime <文件路径>` 离线构建。构建产物是 `dist/` 下的 ZIP 和 SHA-256 校验文件。升级 Electron 时须同步更新脚本中的官方校验值。
 
 ```powershell
-npm run build:live
+npm run build:upstreams
 python tools/package_windows.py
 ```
 
@@ -68,6 +65,6 @@ python tools/package_windows.py
 - [完整功能清单与阶段路线图](docs/ROADMAP.md)
 - [模块架构、数据合同与扩展要求](docs/ARCHITECTURE.md)
 - [上游项目与许可边界](docs/UPSTREAMS.md)
-- [内置 Arknights Live 的构建、修改与许可说明](docs/EMBEDDED.md)
+- [内置上游的构建、修改与许可说明](docs/EMBEDDED.md)
 
-当前仓库为独立开发工作区；内置 Live 仍受 GPL-3.0-or-later 约束，见其 LICENSE 与修改说明。没有对上游程序进行重新授权，也未内置 StrongholdAssistant、ArkDPS 或任何未授权模型权重。
+当前仓库为独立开发工作区；内置 Live（GPL-3.0-or-later）与内置 StrongholdAssistant（GPL-3.0-only）仍受各自上游许可证约束，见对应 LICENSE、NOTICE 与修改说明。没有对上游程序进行重新授权，也未内置 ArkDPS 或任何未授权模型权重。

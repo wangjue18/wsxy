@@ -1,8 +1,8 @@
-# 内置上游 · Arknights Live
+# 内置上游 · Arknights Live 与 StrongholdAssistant
 
-本分支把 Arknights Live 变成 WSYX 自有的可修改上游：源码、构建和打包都在本仓库内完成，最终用户只解压并运行 WSYX，不再下载或配置 `arknights-live.exe`，也不再给自己的 Live 源码打实时导出补丁。
+本分支把 Arknights Live 与 StrongholdAssistant 都变成 WSYX 自有的可修改上游：源码、构建和打包都在本仓库内完成，最终用户只解压并运行 WSYX，不再下载或配置 `arknights-live.exe`、`StrongholdAssistant.exe`，不再安装 Node.js/.NET，也不再给自己的 Live 源码打实时导出补丁。
 
-当前实现范围是 **Arknights Live v0.3.1**。StrongholdAssistant 与 ArkDPS 尚未内置，仍按原方式由用户按需配置。
+当前实现范围是 **Arknights Live v0.3.1** 与 **StrongholdAssistant v1.5.0**。ArkDPS 尚未内置，仍按原方式由用户按需配置；其非商业许可是否允许随包再分发需另行确认。
 
 ## 源码 fork
 
@@ -83,4 +83,41 @@ Remove-Item Env:WSYX_TEST_LIVE
 
 ## 许可与分发注意
 
-内置 fork 仍为 GPL-3.0-or-later。分发包含它的二进制时，需要随附许可证/素材声明并按 GPL 提供对应源码或有效源码获取方式；本分支通过公开仓库的 `upstreams/arknights-live` 源码、固定基线、修改记录和 `WSYX-FORK-NOTICE.txt` 保持对应关系。不要移除上游 LICENSE/ASSETS。ArkDPS 的非商业许可和 StrongholdAssistant 的 GPL 义务仍未处理，因为本阶段未内置它们。
+内置 Live fork 仍为 GPL-3.0-or-later。分发包含它的二进制时，需要随附许可证/素材声明并按 GPL 提供对应源码或有效源码获取方式；本分支通过公开仓库的 `upstreams/arknights-live` 源码、固定基线、修改记录和 `WSYX-FORK-NOTICE.txt` 保持对应关系。不要移除上游 LICENSE/ASSETS。ArkDPS 的非商业许可仍未处理，因为本分支未内置它。
+
+# 内置上游 · StrongholdAssistant
+
+## 源码 fork 与范围
+
+- 位置：[upstreams/stronghold-assistant](../upstreams/stronghold-assistant)
+- 上游：<https://github.com/LBEILC/StrongholdAssistant>，GPL-3.0-only；第三方声明与历史贡献见上游 `LICENSE.upstream` / `NOTICE` / `ASSETS.md`。
+- 固定基线：`7deea81f2eca54d3bf0c5391ed3ef67f1a48d981`（main，`Release v1.5.0`）。
+- 纳入了构建与运行所需的源码：`src/ASPAssistant.Core`、`StrongholdAssistant.Host`、`StrongholdAssistant.Cli`、`Launcher`、`replay`、`ui`、`plaza`（界面共享模块），以及 `data/`、`branding/`、`installer/licenses/`、`installer/CopyLicenses.ps1`、`LICENSE`、`NOTICE` 等。未纳入上游的 `StrongholdAssistant.Tests`（约 150 MB 测试资产）、`site`、`installer` 安装器源码及 `.github` 展示图；官方安装器不参与自包含 sidecar 的构建。
+- 不改变上游运行时行为；新增的 `upstreams/stronghold-assistant/.gitignore` 只用于忽略生成物。发布程序内的 GPL 源码对应关系由本仓库该目录、固定基线及打包内的 `WSYX-FORK-NOTICE.txt` / `app/licenses/SOURCE.txt` 说明。
+
+## 构建
+
+`tools/build-stronghold.mjs`（`npm run build:stronghold`）需要 Windows x64、Node.js 22+ 与 .NET 8 SDK。SDK 不在 PATH 时设置 `WSYX_DOTNET` 指向 `dotnet.exe`。该脚本复用上游 `scripts/package.ps1` 的发布步骤但不运行上游 150 MB 测试套件：
+
+1. 在 `src/ui` 执行 `npm ci`（锁文件固定）与 `npm run build`（Vite + Svelte 5）；
+2. `dotnet restore src/StrongholdAssistant.Host -r win-x64 -p:ReleaseBuild=true`；
+3. 用 `dotnet publish --self-contained true -r win-x64` 分别发布 Host 与 CLI 到 `out/embed-publish/app`（携带 .NET 8 运行时与转换到 win-x64 的原生依赖）；
+4. 把 `app/data`、`app/ui` 移到发布根，用 SDK 自带 Roslyn 编译 `src/Launcher/Launcher.cs` 为 `StrongholdAssistant.exe` 小启动器；
+5. 调用上游 `installer/CopyLicenses.ps1` 收集许可证/第三方声明/源码说明，复制系统已安装的 x64 VC++ 运行库，删除 PDB/XML、`createdump.exe`、无关平台运行时、Maa 其它平台二进制与 ffmpeg 视频插件；
+6. 验证启动器、自包含宿主、CLI、界面、数据与许可文件齐全，输出到 `out/embed-publish/`（约 440 MB，5234 个文件，被忽略不入库）。
+
+## 运行时解析与集成
+
+- [src/tactics/embedded.js](../src/tactics/embedded.js) 的 `embeddedStronghold()`：打包态只解析 `resources/upstreams/stronghold-assistant/StrongholdAssistant.exe` 及其 `app/StrongholdAssistant.exe`、`app/sa.exe`、`ui/index.html`、`data/operators.json`、`app/licenses/SOURCE.txt`；开发态解析 `upstreams/stronghold-assistant/out/embed-publish/`。任一必需项缺失即视为不可用。
+- `embeddedModules()` 现在为 `arknights-live` 与 `stronghold-assistant` 同时返回内置元数据。模块管理对两者都显示「已内置（随 WSYX 分发）」并隐藏「选择程序」；`main.js` 的 `choose-exe` 拒绝为内置模块选择外部程序，`launch` 使用包内固定 exe，删除继承的 `ELECTRON_RUN_AS_NODE`，不传递 Live 的导出环境给其他程序。
+- 点击「启动内置程序」启动自包含 `StrongholdAssistant.exe` 启动器，它再启动 `app/StrongholdAssistant.exe` 宿主。完整 WPF/WebView2 窗口、阵容/商店/路线/图鉴/识别等功能由内置程序自己的界面提供；WSYX 不会自动下载、不会把业务快照发给外部网络，也不把它的功能伪装成已经原生重写。它的数据目录仍按上游设计位于用户 `%APPDATA%`。
+- 运行时需要系统 WebView2（Windows 11 自带；Windows 10 通常已安装，缺失时上游会提示）。上游默认配置 `RunAsAdmin` 可能请求提升权限以便读取/覆盖游戏窗口，这是内置程序自己的行为，WSYX 不自动提权。
+- 与上游相比 WSYX 目前只负责显式启动，不接管关闭与托盘生命周期；用户可像使用普通程序一样关闭/退出它。若要“由 WSYX 统一停止”和直接嵌入统一界面，属于后续原生重写/生命周期增强，不在本次内置范围。
+
+## 打包与验证
+
+- `tools/package_windows.py` 在打包时必须找到 `out/embed-publish`，把全部文件放入 `resources/upstreams/stronghold-assistant/`，写入 `WSYX-FORK-NOTICE.txt`，并校验启动器、宿主、CLI、界面、VC++ 运行库、许可与源码说明存在。缺少时会失败并提示先运行 `npm run build:stronghold`。
+- 自动化：`tests/embedded.test.js` 新增打包态/开发态解析、缺文件不可用、元数据解析用例。
+- 本机验证：从 vendored fork 用全新 .NET 8.0.428 SDK 构建成功；最终 ZIP 解压后 `embeddedModules({resourcesPath})` 返回两个模块均为 `canLaunch:true`，SA 为 `mode:"bundled"`；启动解压包内的 `resources/upstreams/stronghold-assistant/StrongholdAssistant.exe`，宿主进程响应正常，窗口标题为「高效雅雅·卫戍协议助手」，WebView2 界面加载成功（日志显示导航完成并返回干员/装备等各目录数量）。
+- 注意：测试机器上该程序检测到 `RunAsAdmin` 设置后以提升权限运行，普通权限命令行无法结束它；本次测试进程已通过 WMI 终止。真实游戏识别/覆盖/自动操作未在本次冒烟中验证，UI 黑屏截图只是权限隔离的截图表现，日志证明 WebView2 已加载。
+- 许可：StrongholdAssistant 为 GPL-3.0-only。对外分发自包含二进制须履行 GPL 源码与许可义务；其数据/模型/素材按上游 NOTICE/ASSETS 说明使用，不擅自添加 AlphaArk 原始权重。ArkDPS 仍未处理或内置。

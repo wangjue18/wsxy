@@ -50,6 +50,36 @@ The modified source lives under upstreams/arknights-live in the WSYX source tree
 The corresponding source for this binary build is the feat/embedded-upstreams branch
 at the commit containing this notice; the build script is tools/build-live.mjs.
 """
+STRONGHOLD_DIR = ROOT / 'upstreams' / 'stronghold-assistant' / 'out' / 'embed-publish'
+STRONGHOLD_PREFIX = f'{NAME}/resources/upstreams/stronghold-assistant/'
+STRONGHOLD_REQUIRED = (
+    'StrongholdAssistant.exe',
+    'app/StrongholdAssistant.exe',
+    'app/sa.exe',
+    'ui/index.html',
+    'data/operators.json',
+    'app/runtimes/win-x64/native/msvcp140.dll',
+    'app/runtimes/win-x64/native/vcruntime140.dll',
+    'app/licenses/SOURCE.txt',
+    'LICENSE',
+    'LICENSE.upstream',
+    'NOTICE',
+)
+STRONGHOLD_NOTICE = """WSYX embedded upstream notice
+================================
+
+This package bundles a self-contained build of StrongholdAssistant v1.5.0
+(高效雅雅·卫戍协议助手) for the WSYX workbench.
+Upstream project: https://github.com/LBEILC/StrongholdAssistant
+Baseline source: 7deea81f2eca54d3bf0c5391ed3ef67f1a48d981 (main, Release v1.5.0)
+License: GPL-3.0-only for StrongholdAssistant; third-party notices and source
+information are under app/licenses/ in this built-in directory.
+
+The WSYX fork keeps the upstream runtime behavior and self-contained publishing steps.
+It adds only build hygiene (.gitignore) and the WSYX build/packaging integration.
+Source lives under upstreams/stronghold-assistant in the WSYX source tree; the
+corresponding build script is tools/build-stronghold.mjs.
+"""
 
 
 def digest(path):
@@ -69,6 +99,10 @@ def build(runtime, out):
     if missing_live:
         raise ValueError('Built-in Arknights Live sidecar is missing. Run "npm run build:live" first. Missing: '
                          + ', '.join(missing_live))
+    missing_stronghold = [rel for rel in STRONGHOLD_REQUIRED if not (STRONGHOLD_DIR / rel).is_file()]
+    if missing_stronghold:
+        raise ValueError('Built-in StrongholdAssistant sidecar is missing. Run "npm run build:stronghold" first. Missing: '
+                         + ', '.join(missing_stronghold))
     app = f'{NAME}/resources/app/'
     with zipfile.ZipFile(runtime) as source, zipfile.ZipFile(
         out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6
@@ -92,6 +126,11 @@ def build(runtime, out):
             if path.is_file():
                 dest.write(path, LIVE_PREFIX + path.relative_to(LIVE_DIR).as_posix())
         dest.writestr(LIVE_PREFIX + 'WSYX-FORK-NOTICE.txt', LIVE_NOTICE.replace('\n', '\r\n').encode('utf-8'))
+        # Built-in StrongholdAssistant sidecar: the self-contained .NET publish of the vendored fork.
+        for path in sorted(STRONGHOLD_DIR.rglob('*')):
+            if path.is_file():
+                dest.write(path, STRONGHOLD_PREFIX + path.relative_to(STRONGHOLD_DIR).as_posix())
+        dest.writestr(STRONGHOLD_PREFIX + 'WSYX-FORK-NOTICE.txt', STRONGHOLD_NOTICE.replace('\n', '\r\n').encode('utf-8'))
     with zipfile.ZipFile(out) as archive:
         required = {f'{NAME}/{file}' for file in ('WSYX.exe', 'LICENSE', 'LICENSES.chromium.html',
                     'locales/zh-CN.pak', 'resources.pak', 'icudtl.dat')}
@@ -99,6 +138,8 @@ def build(runtime, out):
                         'src/desktop/index.html', 'src/desktop/renderer.js', 'src/tactics/worker.js'))
         required.update(LIVE_PREFIX + rel for rel in LIVE_REQUIRED)
         required.add(LIVE_PREFIX + 'WSYX-FORK-NOTICE.txt')
+        required.update(STRONGHOLD_PREFIX + rel for rel in STRONGHOLD_REQUIRED)
+        required.add(STRONGHOLD_PREFIX + 'WSYX-FORK-NOTICE.txt')
         missing = required.difference(archive.namelist())
         if missing or archive.testzip():
             raise ValueError(f'Invalid package or missing entries: {missing}')
