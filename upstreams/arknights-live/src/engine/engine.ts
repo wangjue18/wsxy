@@ -2731,7 +2731,8 @@ export class LiveEngine {
     const price = flag === 1 ? 0 : cell?.p ?? 0;
     this.roundActionStats.buys += 1;
     this.roundActionStats.spent += price;
-    if (cell?.kind !== 'item') this.roundActionStats.gainedChess += 1;
+    // gainedChess is counted when the authoritative roster reports the new
+    // operator, so free acquisitions count too and buys are not double-counted.
     const name = cell?.n ?? `货架 ${slot}`;
     this.state.shop = this.state.shop.filter((c) => c.i !== slot);
     if (this.state.gold != null) this.state.gold = Math.max(0, this.state.gold - price);
@@ -2868,6 +2869,7 @@ export class LiveEngine {
 
   private applyRoster(roster: Roster, out: Step[], at: number): void {
     const prev = this.roster;
+    const previousChars = prev ? new Set(prev.chars.map((c) => c.entityId)) : null;
     // 记录绑定（装备退回时的排队顺序）
     for (const c of roster.chars) {
       c.equips.forEach((e, idx) => this.lastOwner.set(e, { unit: c.entityId, idx }));
@@ -2881,6 +2883,19 @@ export class LiveEngine {
     }
     for (const i of roster.items) this.nameOf.set(i.entityId, chessName(this.data, i.chess));
     this.roster = roster;
+    if (previousChars && this.state.round > 0 && this.state.phase === 'prep') {
+      // 「本回合每获得过一名干员」 counts every way of gaining an operator (shop,
+      // 寻呼模块, free picks, …), not only c2s:317 purchases. Count new normal
+      // entities from the authoritative roster; a golden entity produced by
+      // merging existing copies was not newly obtained.
+      let gained = 0;
+      for (const c of roster.chars) {
+        if (previousChars.has(c.entityId)) continue;
+        if (this.data.upgraded.has(this.data.charIds.get(c.chess) ?? '')) continue;
+        gained += 1;
+      }
+      this.roundActionStats.gainedChess += gained;
+    }
     if (prev) {
       const prevChars = new Map(prev.chars.map((c) => [c.entityId, c]));
       const merges = roster.chars.filter((c) => this.data.upgraded.has(this.data.charIds.get(c.chess) ?? ''));

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { auditPredictions } from '../src/tactics/prediction.js';
 import { forecast } from '../src/tactics/forecast.js';
 import { checkEntry } from '../src/tactics/feed.js';
-import { layout,loadRuntime,makeContext,analyze,verify } from '../src/tactics/runtime.js';
+import { layout,loadRuntime,makeContext,analyze,verify,replayEngine } from '../src/tactics/runtime.js';
 import { createRoundLayerEvaluator } from '../src/tactics/round-layers.js';
 import { timeline } from '../src/tactics/replay.js';
 
@@ -160,6 +160,18 @@ test('round-boundary replay supports band jessica item grants at round four',{sk
     assert.equal(typeof ledger.byUnit,'object');
     assert.equal(typeof ledger.byStage,'object');
   } finally { await rt.close?.(); }
+});
+
+test('Live counts operators gained without a purchase in roundStats for wind trait',{skip:!root,timeout:30000},()=>{
+  const {engine,frames}=replayEngine(layout(root),join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-multi-full.jsonl'));
+  let observed=false;
+  for (const f of frames) {
+    engine.push(f); const s=engine.current;
+    if (s.round!==7 || s.phase!=='prep') continue;
+    const stats=engine.roundActionStats;
+    if (stats.buys===0 && stats.gainedChess>0) { observed=true; break; }
+  }
+  assert.equal(observed,true,'非购买的干员获得（如寻呼模块）也必须计入本回合 gainedChess');
 });
 
 test('DIY and transfer bondList operators count as 炎 in battle and round layers',{skip:!root,timeout:60000},async()=>{
