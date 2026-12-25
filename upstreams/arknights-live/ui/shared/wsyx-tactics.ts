@@ -1,0 +1,85 @@
+// Read-side contract for the WSYX workbench -> Live overlay bridge.
+// The producer lives in src/tactics/overlay-live.js (WSYX repository).
+export interface WsyxTacticsUnit {
+  uid: number;
+  name: string;
+  x: number;
+  y: number;
+  dir: number;
+  charId?: string;
+}
+
+export interface WsyxTacticsScore {
+  leaks: number;
+  worst: number;
+  clear: number;
+  layers: number;
+  changes: number;
+  byBond: Record<string, number>;
+  byUnit?: Record<string, Record<string, number>>;
+  byStage?: Record<string, Record<string, number>>;
+  board: WsyxTacticsUnit[];
+  remaining?: number;
+}
+
+export interface WsyxTacticsPlan extends WsyxTacticsScore {
+  key: 'stack' | 'guard' | 'balance' | 'alternative';
+  label: string;
+}
+
+export interface WsyxTacticsResult {
+  mapName: string;
+  count: number;
+  evaluated: number;
+  seeds: number;
+  targetRound: number | null;
+  same: boolean;
+  assumptions: string[];
+  original: WsyxTacticsScore;
+  plans: WsyxTacticsPlan[];
+  bondNames: Record<string, string>;
+  tiles?: Array<{ x: number; y: number; type: string }>;
+  summons?: Array<{ ownerUid: number; x: number; y: number }>;
+  unitMeta?: Record<string, { name: string; charId?: string }>;
+}
+
+export type WsyxTacticsStatus = 'waiting' | 'loading' | 'running' | 'ready' | 'error' | 'stopped' | 'inactive';
+
+export interface WsyxTacticsState {
+  schema: 'wsyx.overlay-tactics/1';
+  updatedAt: number;
+  follow: boolean;
+  status: WsyxTacticsStatus;
+  message?: string;
+  revision?: number | null;
+  round?: number;
+  seat?: number;
+  gameVersion?: string;
+  profile?: string;
+  boardSignature?: string;
+  locked?: number[];
+  progress?: { done: number; limit: number; seeds: number };
+  result?: WsyxTacticsResult;
+}
+
+export interface WsyxStateIdentity {
+  round: number;
+  mySeat: number | null;
+  viewingSeat?: number | null;
+  board: Array<{ id: number; x: number; y: number; dn: number }>;
+}
+
+/** Same canonical form as WSYX overlay-live.js boardSignature(). */
+export function overlayBoardSignature(board: WsyxStateIdentity['board']): string {
+  return board
+    .map((u) => [u.id, u.x, u.y, u.dn].join(':'))
+    .sort()
+    .join('|');
+}
+
+/** A result is valid for the currently displayed self board, not merely the same round. */
+export function matchesWsyxState(payload: WsyxTacticsState, state: WsyxStateIdentity): boolean {
+  const target = state.viewingSeat != null && state.viewingSeat !== state.mySeat ? state.viewingSeat : state.mySeat;
+  if (!payload.follow || payload.round !== state.round || payload.seat !== target) return false;
+  return typeof payload.boardSignature === 'string' && payload.boardSignature === overlayBoardSignature(state.board);
+}

@@ -20,7 +20,8 @@ export function checkEntry(e) {
       a.players.some(p=>p?.seat!==e.seat || ![p.leaks,p.caught,p.finalLeaks,p.timeoutLeaks]
         .every(n=>Number.isSafeInteger(n) && n>=0))))) throw Error('协防历史格式错误');
   const s=e.snapshot;
-  if (s && (s.gameVersion!==e.gameVersion || s.seat!==e.seat || !s.isSelf || s.phase!=='prep' ||
+  const teammate=e.viewingTeammate===true;
+  if (s && (s.gameVersion!==e.gameVersion || s.seat!==e.seat || (teammate ? s.isSelf!==false : !s.isSelf) || s.phase!=='prep' ||
       s.round!==e.round || s.currentRound!==e.round || s.isFutureWave || s.actualBattle ||
       !list(s.board,36) || !list(s.bench,48) || !list(s.summons,36) || !list(s.waveActions,160) ||
       !list(s.bonds,100) || !list(s.cmdUses,128))) throw Error('快照与当前本席休整期不一致');

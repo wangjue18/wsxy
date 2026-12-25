@@ -39,7 +39,7 @@ async function simulate(target) {
   lastSearch=null;
   if (!current || !canBattle(current.entry)) return;
   const controller=active=new AbortController(), signal=controller.signal;
-  const progress=stats=>{if (!signal.aborted) send('progress',stats);};
+  const progress=stats=>{if (!signal.aborted) send('progress',{...stats,profile,locked:[...locks]});};
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
     simulated={...battleSnapshot(current.entry,target),support:current.support};
@@ -82,10 +82,10 @@ async function select(index) {
   const support=supportHistory(entry.support,seat,round);
   current={...row,support};
   locks=[];
-  const board=entry.snapshot?.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir})) || [];
+  const board=entry.snapshot?.board.map(({uid,name,charId,x,y,dir})=>({uid,name,charId,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
+  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,locked:[...locks],board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();
@@ -99,7 +99,33 @@ function clearFeed(message) {
   lastSearch=null; current=null; rows=[]; fingerprint=null;
   send('waiting',{message});
 }
+const teammateFile=join(homedir(),'.wsyx','overlay-teammate.json');
+function readTeammate() {
+  try {
+    const data=JSON.parse(readFileSync(teammateFile,'utf8'));
+    if (data?.schema!=='wsyx.overlay-teammate/1' || !Number.isFinite(data.at) || Date.now()-data.at>3500 || !data.snapshot) return null;
+    return data.snapshot;
+  } catch { return null; }
+}
+function teammateEntry(snapshot) {
+  return {
+    schema:'wsyx.tactics/1', viewingTeammate:true, round:snapshot.round, seat:snapshot.seat,
+    gameVersion:snapshot.gameVersion, modeId:snapshot.modeId, mapId:snapshot.mapId,
+    term:snapshot.shopLevel, gold:snapshot.funds, snapshot:{...snapshot,actualBattle:null},
+    visible:[...snapshot.board,...snapshot.bench].slice(0,80).map(u=>({uid:u.uid,name:u.name,onBoard:snapshot.board.includes(u)})),
+    stock:[],waves:[],shop:[],offerOpen:false,options:[],commandChoices:[],inventory:[],support:[],teammates:[],
+  };
+}
 function poll() {
+  const teammate=readTeammate();
+  if (teammate) {
+    const key='teammate:'+JSON.stringify(teammate);
+    if (fingerprint===key) return;
+    fingerprint=key; notice=null;
+    rows=[{entry:teammateEntry(teammate)}];
+    select(0).catch(err=>{if (fingerprint===key) clearFeed(err.message);});
+    return;
+  }
   try {
     const {session,entry}=readFeed(join(homedir(),'.wsyx','current.json'));
     if (!entry) return clearFeed('等待本席进入休整期');

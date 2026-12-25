@@ -274,6 +274,7 @@ function inputLoadout(unit) {
     ...(x.standIn === true ? { standIn: true } : null),
     ...(x.diy && typeof x.diy === 'object' ? { diy: x.diy } : null),
     ...(x.standIn !== true && isPotential(x.potential) ? { potential: x.potential } : null),
+    ...(Array.isArray(x.bondList) && x.bondList.length ? { bondList: [...x.bondList] } : null),
   };
   if (x.skillIndex == null && x.moduleId == null) return extra;
   return { skillIndex: x.skillIndex ?? null, moduleId: x.moduleId ?? null, ...extra };

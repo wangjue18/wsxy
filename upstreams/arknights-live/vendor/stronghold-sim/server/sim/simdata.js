@@ -578,6 +578,20 @@ export function freezeDef(d) {
  * A DataSource resolves ids to normalised defs. `raw` is `{ chess, enemies, tokens, stages, waves, backups? }`
  * (`backups` = data/backups.json `{ units, diy }`, the 补位 stand-ins: getChess(id, { standIn: true })).
  */
+/** Apply the match's per-operator bond list (转职/自选 picks) to a resolved chess def. */
+function withLoadoutBonds(def, loadout) {
+  const list = Array.isArray(loadout?.bondList) ? loadout.bondList : null;
+  if (!def || !list?.length) return def;
+  const bonds = [...new Set(list)];
+  const raw = def.raw || {};
+  const same = Array.isArray(def.bonds) && bonds.length === def.bonds.length && bonds.every((b, i) => b === def.bonds[i]);
+  if (same && Array.isArray(def.loadout?.bondList) && def.loadout.bondList.length === bonds.length && def.loadout.bondList.every((b, i) => b === bonds[i])) return def;
+  return {
+    ...def, bonds, raw: { ...raw, bonds: [...bonds] },
+    loadout: { ...(def.loadout || {}), bondList: [...bonds] },
+  };
+}
+
 export class DataSource {
   constructor(raw = {}, fallback = null) {
     this.raw = {
@@ -648,16 +662,16 @@ export class DataSource {
    * (loadoutRecord; not for a stand-in).
    */
   getChess(id, loadout = null) {
-    if (loadout && loadout.diy && typeof loadout.diy === 'object') return this.getDiy(id, loadout.diy, loadout.potential);
+    if (loadout && loadout.diy && typeof loadout.diy === 'object') return withLoadoutBonds(this.getDiy(id, loadout.diy, loadout.potential), loadout);
     if (loadout && loadout.standIn === true) {
       const sd = this.getStandIn(id);
-      if (sd) return sd;
+      if (sd) return withLoadoutBonds(sd, loadout);
     }
     if (loadout == null && this._chess.has(id)) return this._chess.get(id);
     const r = this.rawChess(id);
     const lo = r ? resolveLoadout(r, loadout) : null;
     const key = id + loadoutKey(lo);
-    if (this._chess.has(key)) return this._chess.get(key);
+    if (this._chess.has(key)) return withLoadoutBonds(this._chess.get(key), loadout);
     let d = null;
     if (r) {
       d = normalizeChess({ chessId: id, ...loadoutRecord(r, lo) });
@@ -665,7 +679,7 @@ export class DataSource {
       freezeDef(d);
     }
     this._chess.set(key, d);
-    return d;
+    return withLoadoutBonds(d, loadout);
   }
   /**
    * The 补位 def of chess `id` (DATA.md §18): shared/standIn.js standInRecord of its record over rawBackups(), normalised
@@ -906,15 +920,18 @@ export function withUnitLoadouts(ds, players) {
       if (!u || u.kind === 'token' || typeof u.chessId !== 'string') continue;
       const diy = u.diy && typeof u.diy === 'object' ? u.diy : null;
       const pot = u.standIn !== true && isPotential(u.potential) ? u.potential : null;
-      if (u.skillIndex != null || u.moduleId != null || u.standIn === true || diy || pot != null) any = true;
+      const bondList = Array.isArray(u.bondList) && u.bondList.length ? u.bondList : null;
+      if (u.skillIndex != null || u.moduleId != null || u.standIn === true || diy || pot != null || bondList) any = true;
       const lo = { skillIndex: u.skillIndex ?? null, moduleId: u.moduleId ?? null };
       if (u.standIn === true) lo.standIn = true;
       if (diy) lo.diy = diy;
       if (pot != null) lo.potential = pot;
+      if (bondList) lo.bondList = [...bondList];
       const prev = map.get(u.chessId);
       if (!prev) map.set(u.chessId, lo);
       else if (prev.skillIndex !== lo.skillIndex || prev.moduleId !== lo.moduleId || !!prev.standIn !== !!lo.standIn
         || (prev.potential ?? null) !== (lo.potential ?? null)
+        || JSON.stringify(prev.bondList ?? null) !== JSON.stringify(lo.bondList ?? null)
         || JSON.stringify(prev.diy ?? null) !== JSON.stringify(lo.diy ?? null)) conflicts.add(u.chessId);
     }
   }

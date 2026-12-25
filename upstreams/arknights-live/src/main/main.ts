@@ -68,6 +68,68 @@ let appPaths: AppPaths = resolveAppPaths({
   exeDir: process.execPath ? path.dirname(process.execPath) : undefined,
 });
 let appLogger: AppLogger = createAppLogger(appPaths.logsDir);
+const wsyxTacticsFile = path.join(os.homedir(), '.wsyx', 'overlay-tactics.json');
+const wsyxTacticsRunFile = path.join(os.homedir(), '.wsyx', 'overlay-tactics-run.json');
+const wsyxTeammateFile = path.join(os.homedir(), '.wsyx', 'overlay-teammate.json');
+const WSYX_TACTICS_SCHEMA = 'wsyx.overlay-tactics/1';
+const WSYX_TACTICS_RUN_SCHEMA = 'wsyx.overlay-tactics-run/1';
+const WSYX_TEAMMATE_SCHEMA = 'wsyx.overlay-teammate/1';
+let wsyxTeammateWasActive = false;
+function readWsyxTactics(): unknown {
+  try {
+    const st = fs.statSync(wsyxTacticsFile);
+    if (!st.isFile() || st.size > 256 * 1024) return null;
+    const parsed = JSON.parse(fs.readFileSync(wsyxTacticsFile, 'utf8'));
+    return parsed && typeof parsed === 'object' && parsed.schema === WSYX_TACTICS_SCHEMA ? parsed : null;
+  } catch { return null; }
+}
+function requestWsyxTacticsRun(): boolean {
+  try {
+    fs.mkdirSync(path.dirname(wsyxTacticsRunFile), { recursive: true });
+    let previous = 0;
+    try {
+      const old = JSON.parse(fs.readFileSync(wsyxTacticsRunFile, 'utf8'));
+      if (Number.isFinite(old?.id)) previous = Number(old.id);
+    } catch {}
+    fs.writeFileSync(wsyxTacticsRunFile, JSON.stringify({
+      schema: WSYX_TACTICS_RUN_SCHEMA, id: Math.max(Date.now(), previous + 1), requestedAt: Date.now(),
+    }), 'utf8');
+    return true;
+  } catch { return false; }
+}
+function writeWsyxTeammateView(snapshot: unknown, viewingSeat: number | null): void {
+  try {
+    const payload = { schema: WSYX_TEAMMATE_SCHEMA, at: Date.now(), viewingSeat, snapshot };
+    const temp = `${wsyxTeammateFile}.${process.pid}.tmp`;
+    fs.writeFileSync(temp, JSON.stringify(payload), 'utf8');
+    try { fs.renameSync(temp, wsyxTeammateFile); }
+    catch { fs.writeFileSync(wsyxTeammateFile, JSON.stringify(payload), 'utf8'); }
+  } catch {}
+}
+/** While the player is inspecting a teammate, publish that seat's normal SimSnapshot to WYX. */
+function syncWsyxTeammateView(): void {
+  try {
+    const engine = liveStream?.engine;
+    const state = engine?.current;
+    const viewingSeat = state?.viewingSeat;
+    let snapshot: unknown = null;
+    if (state?.phase === 'prep' && Number.isInteger(viewingSeat) && viewingSeat !== state.mySeat) {
+      snapshot = engine?.buildSimSnapshot({ seat: viewingSeat as number });
+    }
+    if (snapshot) {
+      wsyxTeammateWasActive = true;
+      writeWsyxTeammateView(snapshot, viewingSeat as number);
+    } else if (wsyxTeammateWasActive) {
+      wsyxTeammateWasActive = false;
+      writeWsyxTeammateView(null, null);
+    }
+  } catch {
+    if (wsyxTeammateWasActive) {
+      wsyxTeammateWasActive = false;
+      writeWsyxTeammateView(null, null);
+    }
+  }
+}
 let lastNicLogSig = '';
 let lastWinLogSig = '';
 const isAutomatedShot = process.argv.includes('--shot');
@@ -1080,6 +1142,8 @@ app.whenReady().then(() => {
     replaySimService.setPreferences(prefs);
     return prefs;
   });
+  ipcMain.handle('wsyx:tactics:get', () => { syncWsyxTeammateView(); return readWsyxTactics(); });
+  ipcMain.handle('wsyx:tactics:run', () => requestWsyxTacticsRun());
   ipcMain.handle('overlay:ready', () => overlayController?.overlayRendererReady());
   ipcMain.handle('rail:ready', () => overlayController?.railRendererReady());
   ipcMain.handle('overlay:status:get', () => overlayController?.getStatus() ?? null);

@@ -51,11 +51,36 @@ function metrics(score) {
   return group('numbers',...[['平均漏怪',num(score.leaks)],['新增层数',num(score.layers)],
     ['最多漏怪',score.worst],['零漏占比',pct(score.clear)]].map(([k,v])=>group('',el('small',k),el('strong',v))));
 }
+const STAGE_NAMES=[['battle','战斗'],['prepEnd','休整期结束'],['battleEnd','战斗结束'],['roundStart','回合开始'],['nextPrep','进入休整期'],['other','其他']];
+function layerBreakdown(score,view) {
+  const units=Object.entries(score.byUnit||{}).map(([uid,bonds])=>({
+    uid:Number(uid),name:score.board.find(u=>String(u.uid)===uid)?.name||('#'+uid),
+    total:Object.values(bonds).reduce((a,n)=>a+n,0),bonds:Object.entries(bonds).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1])
+  })).filter(u=>u.total>0).sort((a,b)=>b.total-a.total||a.uid-b.uid);
+  const stages=STAGE_NAMES.map(([id,label])=>[label,Object.values(score.byStage?.[id]||{}).reduce((a,n)=>a+n,0)]).filter(([,n])=>n>0);
+  if (!units.length && !stages.length) return null;
+  const box=el('section',undefined,'layer-breakdown');
+  box.append(el('div','叠层预估明细 · 逐干员','layer-head'));
+  if (units.length) {
+    const list=group('layer-units');
+    for (const u of units) {
+      const row=group('layer-unit');
+      row.append(el('span',u.name+' #'+u.uid,'layer-name'),el('strong','+'+num(u.total),'layer-total'),
+        el('small',u.bonds.map(([id,n])=>(view.ctx.bondNames[id]||id)+' +'+num(n)).join(' · '),'layer-detail'));
+      list.append(row);
+    }
+    box.append(list);
+  }
+  if (stages.length) box.append(el('p','时点：' + stages.map(([label,n])=>label+' +'+num(n)).join('　'),'layer-stages'));
+  return box;
+}
 function resultPanel(label,score,result,view,style) {
   const base=result.baseline.board;
   const panel=group('card assessment '+style,el('h2',label),metrics(score),
-    el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
-    boardView(score.board,view.summons,result.tiles,base));
+  el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
+  boardView(score.board,view.summons,result.tiles,base));
+  const breakdown=layerBreakdown(score,view);
+  if (breakdown) panel.append(breakdown);
   if (score.remaining!=null) panel.append(el('p','协防情景下平均剩余 '+num(score.remaining)+' 只'));
   if (result.bond) {
     const label=view.ctx.bondNames[result.bond]||result.bond;

@@ -2,16 +2,42 @@ import {app,BrowserWindow,dialog,ipcMain} from 'electron';
 import {fileURLToPath} from 'node:url';
 import {dirname,join,basename,extname} from 'node:path';
 import {stat,readFile} from 'node:fs/promises';
+import {readFileSync,writeFileSync,renameSync,mkdirSync,unlinkSync} from 'node:fs';
+import {homedir} from 'node:os';
 import {spawn} from 'node:child_process';
 import {Session} from './session.js';
 import {registry} from '../plugins/index.js';
 import {Store} from '../core/store.js';
 import {embeddedUpstream,embeddedModules,resolveLiveLocation} from '../tactics/embedded.js';
+import {OVERLAY_RUN_SCHEMA,nextOverlay} from '../tactics/overlay-live.js';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const exporterPath=fileURLToPath(new URL('../tactics/exporter.cjs',import.meta.url));
 let win,store;
 const MAX_BYTES=64*1024*1024;
+// 局内悬浮窗桥：Arknights Live 只读取这一份小快照，不反向修改推演状态。
+// 共用 WSYX 的 ~/.wsyx 状态目录，重算请求通过同目录的 request 文件发回本进程。
+const overlayFile=join(homedir(),'.wsyx','overlay-tactics.json');
+const overlayRunFile=join(homedir(),'.wsyx','overlay-tactics-run.json');
+let overlayState=null,overlayRequestId=0;
+try {
+  const seen=JSON.parse(readFileSync(overlayRunFile,'utf8'));
+  if(seen.schema===OVERLAY_RUN_SCHEMA&&Number.isFinite(seen.id)) overlayRequestId=seen.id;
+} catch {}
+function writeOverlayState(state){
+  try{
+    mkdirSync(dirname(overlayFile),{recursive:true});
+    const text=JSON.stringify(state), temp=overlayFile+'.'+process.pid+'.tmp';
+    writeFileSync(temp,text,'utf8');
+    try{renameSync(temp,overlayFile);}catch{writeFileSync(overlayFile,text,'utf8');try{unlinkSync(temp);}catch{}}
+  }catch{}
+}
+function publishOverlay(event){
+  const next=nextOverlay(overlayState,event);
+  if(!next)return;
+  overlayState=next;
+  writeOverlayState(next);
+}
 function handler(channel,fn){
   ipcMain.handle(channel,async(event,...args)=>{
     if(event.sender!==win?.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error('Invalid sender');
@@ -19,6 +45,7 @@ function handler(channel,fn){
   });
 }
 app.whenReady().then(()=>{
+  publishOverlay({type:'opening',follow:false});
   store=new Store(join(app.getPath('userData'),'workspace'));
   win=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:540,
     title:'WSYX · 作战工作台',backgroundColor:'#101722',
@@ -74,12 +101,15 @@ app.whenReady().then(()=>{
     return store.add(all);
   });
   const session=new Session(m=>{
+    publishOverlay(m);
     if (!win.isDestroyed()) win.webContents.send('tactics-event',m);
   });
-  win.on('closed',()=>session.close());
-  win.webContents.on('did-start-loading',()=>session.close());
-  win.webContents.on('render-process-gone',()=>session.close());
+  const stopOverlay=()=>publishOverlay({type:'opening',follow:false});
+  win.on('closed',()=>{session.close();stopOverlay();});
+  win.webContents.on('did-start-loading',()=>{session.close();stopOverlay();});
+  win.webContents.on('render-process-gone',()=>{session.close();stopOverlay();});
   handler('tactics',async (type,data)=>{
+    if(type==='close'){session.command(type,data);stopOverlay();return;}
     if (type!=='open' && type!=='follow') return session.command(type,data);
     const location=resolveLiveLocation({configured:(await store.read()).paths['arknights-live'],isPackaged:app.isPackaged});
     if (!location) throw Error(app.isPackaged
@@ -90,6 +120,16 @@ app.whenReady().then(()=>{
       filters:[{name:'Arknights Live 单局回放',extensions:['jsonl']}]});
     if (!picked.canceled) await session.open(location,picked.filePaths[0],false);
   });
+  const overlayRunTimer=setInterval(()=>{
+    if(!overlayState?.follow||!Number.isInteger(overlayState.revision))return;
+    let req;
+    try{req=JSON.parse(readFileSync(overlayRunFile,'utf8'));}catch{return;}
+    if(req?.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=overlayRequestId)return;
+    overlayRequestId=req.id;
+    try{session.command('run',{revision:overlayState.revision,profile:overlayState.profile||'quick',
+      locked:Array.isArray(overlayState.locked)?overlayState.locked:[]});}catch{}
+  },350);
+  overlayRunTimer.unref?.();
   handler('group',(ids,label)=>store.group(ids,label));
   handler('ungroup',id=>store.ungroup(id));
   win.loadFile(join(root,'index.html'));

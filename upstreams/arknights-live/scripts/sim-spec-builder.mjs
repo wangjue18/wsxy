@@ -375,8 +375,11 @@ export function createSpecBuilder(mods) {
     };
   }
 
-  function pieceBonds(raw, rec, items) {
-    const bonds = Array.isArray(rec?.bonds) ? rec.bonds.slice() : [];
+  function pieceBonds(raw, rec, items, explicitBonds) {
+    // 300 包的 bondList 是本局实际的盟约成员（转炎/转职、自选干员等），非空时覆盖棋子默认盟约。
+    const listed = Array.isArray(explicitBonds) ? explicitBonds.filter((id) => own(raw.bonds, id)) : [];
+    const bonds = listed.length ? [...new Set(listed)]
+      : Array.isArray(rec?.bonds) ? rec.bonds.slice() : [];
     for (const id of grantedBondsByMorph(items, (itemId) => own(raw.items, itemId))) {
       if (!bonds.includes(id)) bonds.push(id);
     }
@@ -388,6 +391,8 @@ export function createSpecBuilder(mods) {
     if (!rec) return null;
     const ld = u.loadout || null;
     const out = {};
+    const listedBonds = Array.isArray(ld?.bondList) ? ld.bondList.filter((id) => own(raw.bonds, id)) : [];
+    if (listedBonds.length) out.bondList = [...new Set(listedBonds)];
 
     if (rec.isDiy || ld?.charType === 3) {
       const charId = ld?.charId || u.charId;
@@ -559,7 +564,7 @@ export function createSpecBuilder(mods) {
         idx: u.slot ?? bench.length,
         dir: 'RIGHT',
         items,
-        bonds: pieceBonds(raw, built.def.raw, items),
+        bonds: pieceBonds(raw, built.def.raw, items, built.fields.bondList),
         ...built.fields,
       });
     }

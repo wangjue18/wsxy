@@ -28,10 +28,11 @@ import type {
   ViewState,
   WidgetAnchor,
   WidgetId,
+  WsyxTacticsState,
 } from '@shared/types';
 import { BoardProjectionLayer } from './widgets/BoardProjectionLayer';
 import { EnemyWidget, type HoveredEnemyTarget } from './widgets/EnemyWidget';
-import { SimPredictWidget } from './widgets/SimPredictWidget';
+import { WsyxTacticsWidget } from './widgets/WsyxTacticsWidget';
 import { BossPredictWidget } from './widgets/BossPredictWidget';
 import { BossDamageBarWidget } from './widgets/BossDamageBarWidget';
 import { BanPoolWidget } from './widgets/BanPoolWidget';
@@ -80,6 +81,7 @@ export function OverlayApp() {
   const [listening, setListening] = useState(false);
   const [livePhase, setLivePhase] = useState<LiveStatus['phase'] | null>(null);
   const [sim, setSim] = useState<SimViewState | null>(null);
+  const [wsyxTactics, setWsyxTactics] = useState<WsyxTacticsState | null>(null);
   const [prefs, setPrefs] = useState<OverlayPreferences>(DEFAULT_OVERLAY_PREFERENCES);
   const [status, setStatus] = useState<OverlayRuntimeStatus>(DEFAULT_STATUS);
   const [routeData, setRouteData] = useState<unknown>(null);
@@ -428,6 +430,25 @@ export function OverlayApp() {
     return () => {
       alive = false;
       unsubs.forEach((u) => u());
+    };
+  }, [api]);
+
+  // WSYX 作战工作台以本机小型状态文件发布摆位推演；与 WSYX 仿真进程解耦，每 500 ms 刷新。
+  useEffect(() => {
+    const get = api?.wsyxTactics;
+    if (!get) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const next = await get();
+        if (alive) setWsyxTactics(next);
+      } catch { /* 文件尚未生成或正在原子替换：下一轮再读 */ }
+    };
+    void load();
+    const timer = window.setInterval(load, 500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
     };
   }, [api]);
 
@@ -813,13 +834,12 @@ export function OverlayApp() {
               'sim',
               layout.sim.anchor,
               layout.sim.scale,
-              <SimPredictWidget
+              <WsyxTacticsWidget
                 state={state}
-                sim={sim}
+                tactics={wsyxTactics}
                 assetsBase={assetsBase}
-                unlocked={status.unlocked}
                 onRerun={() => {
-                  void api?.simRun({ force: true });
+                  void api?.wsyxTacticsRun();
                 }}
                 onOpenDetail={() => setActiveModal('sim')}
               />,
@@ -926,12 +946,12 @@ export function OverlayApp() {
           <QuickModalLayer
             tab={modalTab}
             state={state}
-            sim={sim}
+            tactics={wsyxTactics}
             assetsBase={assetsBase}
             onSelectTab={(t) => setActiveModal(t)}
             onClose={() => setActiveModal(null)}
             onRerunSim={() => {
-              void api?.simRun({ force: true });
+              void api?.wsyxTacticsRun();
             }}
           />
         </>
@@ -945,7 +965,6 @@ export function OverlayApp() {
           listening={listening}
           livePhase={livePhase}
           state={state}
-          sim={sim}
           status={status}
           panelOpacity={prefs.panelOpacity}
           assetsBase={assetsBase}
@@ -990,8 +1009,9 @@ export function OverlayApp() {
             void api?.resetLayout();
           }}
           onRerunSim={() => {
-            void api?.simRun({ force: true });
+            void api?.wsyxTacticsRun();
           }}
+          tacticsRunning={wsyxTactics?.status === 'running' || wsyxTactics?.status === 'loading'}
         />
       )}
     </div>

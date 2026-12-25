@@ -1,0 +1,154 @@
+// WSYX -> Arknights Live overlay hand-off.  Writes only the fields the overlay needs;
+// the full search remains in the WSYX workbench.
+
+export const OVERLAY_SCHEMA = 'wsyx.overlay-tactics/1';
+export const OVERLAY_RUN_SCHEMA = 'wsyx.overlay-tactics-run/1';
+
+export function boardSignature(board) {
+  return (board || [])
+    .map(u => [Number(u.uid ?? u.id), Number(u.x), Number(u.y), Number(u.dir ?? u.dn)].join(':'))
+    .sort()
+    .join('|');
+}
+
+function numberOr(v, fallback = 0) {
+  return Number.isFinite(v) ? v : fallback;
+}
+
+function score(s, portraits = {}) {
+  const out = {
+    leaks: numberOr(s?.leaks), worst: numberOr(s?.worst), clear: numberOr(s?.clear),
+    layers: numberOr(s?.layers), changes: numberOr(s?.changes),
+    byBond: Object.fromEntries(Object.entries(s?.byBond || {})
+      .filter(([, n]) => Number.isFinite(n) && n > 0)),
+    board: (s?.board || []).map(u => ({
+      uid:u.uid, name:u.name || '', charId:u.charId || portraits[u.uid] || '', x:u.x, y:u.y, dir:u.dir,
+    })),
+  };
+  if (Number.isFinite(s?.remaining)) out.remaining = s.remaining;
+  if (s?.byUnit && Object.keys(s.byUnit).length) out.byUnit = s.byUnit;
+  if (s?.byStage && Object.keys(s.byStage).length) out.byStage = s.byStage;
+  return out;
+}
+
+export function summarizePlacement(result, bondNames = {}, portraits = {}, summons = [], unitMeta = {}) {
+  const plans = [];
+  const seen = new Set();
+  const add = (key, label, value) => {
+    if (!value) return;
+    const sig = boardSignature(value.board);
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    plans.push({ key, label, ...score(value, portraits) });
+  };
+  if (result.same) {
+    add('guard', '保血·叠层同解', result.guard);
+    add('alternative', '备选', result.alternative);
+  } else {
+    add('stack', '叠层最高', result.stack);
+    add('guard', '保血', result.guard);
+  }
+  // IPC JSON serialization loses object identity, so dedupe is always by board signature.
+  add('balance', '平衡', result.balance);
+  const knownUnits = { ...unitMeta };
+  for (const u of result.baseline?.board || []) {
+    knownUnits[u.uid] = { ...(knownUnits[u.uid] || {}), name: u.name || knownUnits[u.uid]?.name || `#${u.uid}`,
+      charId: u.charId || knownUnits[u.uid]?.charId || portraits[u.uid] || '' };
+  }
+  return {
+    mapName: result.mapName || '', count: numberOr(result.count), evaluated: numberOr(result.evaluated),
+    seeds: numberOr(result.seeds), targetRound: Number.isInteger(result.targetRound) ? result.targetRound : null,
+    same: !!result.same,
+    assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String) : [],
+    tiles: (Array.isArray(result.tiles) ? result.tiles : [])
+      .filter(t => Number.isInteger(t?.x) && Number.isInteger(t?.y) && typeof t?.type === 'string')
+      .map(t => ({ x:t.x, y:t.y, type:t.type })),
+    summons: (Array.isArray(summons) ? summons : [])
+      .filter(s => Number.isFinite(s?.ownerUid) && Number.isInteger(s?.x) && Number.isInteger(s?.y))
+      .map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })),
+    original: score(result.baseline, portraits), plans,
+    bondNames: Object.fromEntries(Object.entries(bondNames || {})
+      .filter(([id, name]) => typeof id === 'string' && typeof name === 'string')),
+    unitMeta: knownUnits,
+  };
+}
+
+function inactive(now) {
+  return {
+    schema: OVERLAY_SCHEMA, updatedAt: now, follow: false, status: 'inactive',
+    message: '在 WSYX 作战工作台的「战术推演」开启实时跟随后，这里会显示本席摆位建议。',
+  };
+}
+
+function withRevision(revision) {
+  return {
+    schema: OVERLAY_SCHEMA, follow: true, revision,
+    status: 'loading', message: 'WSYX 正在准备当前局面…',
+  };
+}
+
+/** Apply one worker/session event to the small overlay file state. */
+export function nextOverlay(previous, event, now = Date.now()) {
+  const type = event?.type;
+  if (type === 'opening') {
+    return event.follow
+      ? { schema: OVERLAY_SCHEMA, updatedAt: now, follow: true, revision: null, status: 'waiting', message: '正在连接 WSYX 战术推演…' }
+      : inactive(now);
+  }
+  if (type === 'waiting') {
+    return {
+      schema: OVERLAY_SCHEMA, updatedAt: now, follow: true,
+      revision: Number.isInteger(event.revision) ? event.revision : null,
+      status: 'waiting', message: event.message || '等待本席进入休整期',
+    };
+  }
+  if (!previous || previous.schema !== OVERLAY_SCHEMA || !previous.follow) return null;
+  if (Number.isInteger(event.revision) && Number.isInteger(previous.revision) && event.revision < previous.revision) return null;
+  const revision = Number.isInteger(event.revision) ? event.revision : previous.revision;
+  let next = revision === previous.revision ? { ...previous, updatedAt: now }
+    : { ...withRevision(revision), updatedAt: now };
+  switch (type) {
+    case 'loading':
+      return { ...next, status: 'loading', message: 'WSYX 已切换局面，正在准备推演…', progress: undefined, result: undefined };
+    case 'view':
+      {
+        const units = Array.isArray(event.ctx?.units) ? event.ctx.units : event.board || [];
+        const portraits = Object.fromEntries(units.filter(u => u?.charId).map(u => [u.uid, u.charId]));
+        const unitMeta = Object.fromEntries(units.filter(u => u && Number.isInteger(u.uid)).map(u => [u.uid,
+          { name: u.name || `#${u.uid}`, charId: u.charId || '' }]));
+      return {
+        ...next, status: 'loading', message: 'WSYX 正在推演当前摆位…',
+        round: event.round, seat: event.seat, gameVersion: event.gameVersion, profile: event.profile,
+        boardSignature: boardSignature(event.board),
+        locked: Array.isArray(event.locked) ? [...event.locked] : [],
+        bondNames: event.ctx?.bondNames || {},
+        portraits, unitMeta,
+        summons: Array.isArray(event.summons) ? event.summons.map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })) : [],
+        progress: undefined, result: undefined,
+      };
+      }
+    case 'progress':
+      return {
+        ...next, status: 'running', message: 'WSYX 正在比较摆位…',
+        profile: event.profile || next.profile,
+        locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
+        progress: { done: numberOr(event.done), limit: numberOr(event.limit), seeds: numberOr(event.seeds) },
+        result: undefined,
+      };
+    case 'result':
+      return {
+        ...next, status: 'ready', message: '',
+        profile: event.profile || next.profile,
+        locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
+        progress: undefined,
+        result: summarizePlacement(event.result, next.bondNames, next.portraits, next.summons, next.unitMeta),
+      };
+    case 'failure':
+    case 'error':
+      return { ...next, status: 'error', message: event.message || 'WSYX 推演失败', progress: undefined, result: undefined };
+    case 'stopped':
+      return { ...next, status: 'stopped', message: 'WSYX 推演已取消，可重新推演', progress: undefined, result: undefined };
+    default:
+      return null;
+  }
+}

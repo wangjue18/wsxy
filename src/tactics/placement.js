@@ -85,6 +85,20 @@ function* neighbors(board, legal, rules, offset) {
 export function scoreRuns(runs) {
   if (!runs.length) throw Error('没有有效推演样本');
   const gains = new Map();
+  const byUnit = new Map(), byStage = new Map();
+  const breakdown = (target,value) => {
+    if (value == null) return;
+    if (typeof value !== 'object' || Array.isArray(value)) throw Error('叠层归因数据异常');
+    for (const [key,row] of Object.entries(value)) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('叠层归因数据异常');
+      const acc = target.get(key) || new Map();
+      for (const [bond,gain] of Object.entries(row)) {
+        if (!Number.isFinite(gain) || gain < 0) throw Error('叠层归因数据异常');
+        acc.set(bond,(acc.get(bond) || 0) + gain);
+      }
+      target.set(key,acc);
+    }
+  };
   let leaks = 0, layers = 0, worst = 0, clear = 0;
   for (const run of runs) {
     if (!Number.isSafeInteger(run.leaks) || run.leaks < 0 || !run.gains ||
@@ -97,11 +111,16 @@ export function scoreRuns(runs) {
       gains.set(bond, (gains.get(bond) || 0) + gain);
       layers += gain;
     }
+    breakdown(byUnit,run.byUnit);
+    breakdown(byStage,run.byStage);
   }
   const n = runs.length;
   const remaining=afterSupport(runs[0].support,runs.map(r=>r.leaks));
+  const average = table => Object.fromEntries([...table].map(([key,row]) =>
+    [key,Object.fromEntries([...row].map(([id,v]) => [id,v/n]))]));
   return { ...(remaining===null?{}:{remaining}),leaks:leaks/n, layers:layers/n, worst, clear:clear/n,
-    byBond:Object.fromEntries([...gains].map(([id,v]) => [id,v/n])) };
+    byBond:Object.fromEntries([...gains].map(([id,v]) => [id,v/n])),
+    ...(byUnit.size?{byUnit:average(byUnit)}:{}), ...(byStage.size?{byStage:average(byStage)}:{}) };
 }
 
 const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;

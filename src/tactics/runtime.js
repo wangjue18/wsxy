@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { recommend, verifyLayouts } from './placement.js';
+import { loadRoundLayerSupport, createRoundLayerEvaluator } from './round-layers.js';
 
 const require = createRequire(import.meta.url);
 const readJson = file => JSON.parse(readFileSync(file,'utf8'));
@@ -56,20 +57,22 @@ function commandPool(runtime, snapshot, gd, cards) {
 export async function loadRuntime(paths, version) {
   assert(['V3_1','V3_1_1'].includes(version), '未验证的数据版本，请核对 Live 回放和推演引擎');
   const fromSim = p => importFile(join(paths.sim,p));
-  const [builder,board,commands,constants] = await Promise.all([
+  const [builder,board,commands,constants,roundLayerSupport] = await Promise.all([
     importFile(paths.builder),fromSim('server/match/board.js'),fromSim('server/match/bandCommands.js'),
-    fromSim('shared/constants.js')
+    fromSim('shared/constants.js'),loadRoundLayerSupport(paths)
   ]);
   const mods = await builder.loadSimModules(paths.sim);
   const spVersion = builder.versionToSpId(version);
   const raw = mods.getVersionData(spVersion);
   assert(raw.config && raw.chess && raw.stages && raw.items && raw.waves, '推演数据缺失');
+  roundLayerSupport.registry = roundLayerSupport.makeRegistry(raw);
   const charNames = readJson(join(paths.app, 'data','char-names.zh_CN.json'));
   const ctx = { spVersion, raw, ds:new mods.DataSource(raw,null), gds:new Map() };
   const spec = builder.createSpecBuilder(mods);
   let pool;
   return {
     version, raw, ctx, spec, board, charNames,
+    roundLayerSupport,
     phase:constants.PHASE, openDraft:commands.openSkillChangeDraft,
     get pool() {
       return pool ??= new mods.SimulationPool({data:raw,size:Math.max(1,Math.min(4,availableParallelism()-1)),timeoutMs:45000});
@@ -135,9 +138,9 @@ export function makeContext(runtime, entry) {
 
 function build(runtime,snapshot) {
   const { spec,ctx,raw } = runtime;
-  assert(snapshot && snapshot.isSelf && snapshot.phase === 'prep' && (snapshot.isFutureWave ?
-      snapshot.round>snapshot.currentRound && snapshot.round<=13 : snapshot.round===snapshot.currentRound) && snapshot.gameVersion === runtime.version,
-    '仅对本席普通回合的休整期做推演');
+  assert(snapshot && typeof snapshot.isSelf === 'boolean' && snapshot.phase === 'prep' && (snapshot.isFutureWave ?
+  snapshot.round>snapshot.currentRound && snapshot.round<=13 : snapshot.round===snapshot.currentRound) && snapshot.gameVersion === runtime.version,
+  '仅对本席或观战队友的普通回合休整期做推演');
   assert(Array.isArray(snapshot.board) && snapshot.board.length && snapshot.board.length <= 36, '没有有效上阵干员');
   assert(own(raw.stages,snapshot.mapId) && own(raw.config.modes,snapshot.modeId),'地图或难度未知');
   assert(snapshot.waveActions?.length && snapshot.waveActions.length <= 160 &&
@@ -156,9 +159,14 @@ function build(runtime,snapshot) {
 
 function battleEvaluator(runtime,snapshot,original,base) {
   return async (board,seeds,abort) => {
-    const current = board === original ? base : build(runtime,{
+    const candidate = board === original ? snapshot : {
       ...snapshot, board:board.map((p,i)=>({...snapshot.board[i],x:p.x,y:p.y,dir:p.dir}))
-    });
+    };
+    const current = board === original ? base : build(runtime,candidate);
+    // Battle results contain IN_BATTLE layer gains only. Add the real content handlers for
+    // <休整期结束时>/<战斗结束时>/<回合开始时>/<进入休整期时> so the stacking objective
+    // counts the whole round, not just the fight.
+    const roundLayers = createRoundLayerEvaluator(runtime.roundLayerSupport,current.gd,candidate,runtime.ctx.ds);
     const {spec,playerId} = current;
     const handles = seeds.map(i=>runtime.pool.submit('battle',{
       spec:{ ...spec, seed:i*1009 + snapshot.round*37 + snapshot.seat }, players:[playerId]
@@ -171,7 +179,11 @@ function battleEvaluator(runtime,snapshot,original,base) {
         const p = r.result?.perPlayer?.[playerId];
         assert(!r.crashed && !r.errors?.length && p && Array.isArray(p.leaked) && p.layerGains,
           '推演未正常结算，不参与排名');
-        return { support:snapshot.support,leaks:p.leaked.filter(l=>l && l.counted !== false).length, gains:p.layerGains };
+        // roundLayers already commits battleResult.layerGains before replaying the
+        // boundary hooks; its delta is the full round total. Do not add p.layerGains again.
+        const round=roundLayers(p);
+        return { support:snapshot.support,leaks:p.leaked.filter(l=>l && l.counted !== false).length,
+          gains:round.gains,byUnit:round.byUnit,byStage:round.byStage };
       });
     } catch(e) {
       cancel();

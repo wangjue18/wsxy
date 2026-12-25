@@ -1,30 +1,24 @@
-import { BountyVerdict, SimDetails } from '@shared/SimInsights';
 import { useState } from 'preact/hooks';
-import type { SimViewState, ViewState } from '@shared/types';
+import type { ViewState, WsyxTacticsState } from '@shared/types';
+import { WsyxTacticsDetail } from './WsyxTacticsWidget';
 
 export type QuickModalTab = 'sim' | 'team' | 'attr';
 
 interface Props {
   tab: QuickModalTab | null;
   state: ViewState;
-  sim: SimViewState | null;
+  tactics: WsyxTacticsState | null;
   assetsBase: string;
   onSelectTab: (tab: QuickModalTab) => void;
   onClose: () => void;
   onRerunSim: () => void;
 }
 
-function fmtNum(n: number): string {
-  if (n >= 1e6) return `${Math.round(n / 1e4)}W`;
-  if (n >= 1e4) return `${(n / 1e4).toFixed(1)}W`;
-  return String(Math.round(n));
-}
-
 function avatarUrl(assetsBase: string, av: string): string {
   return `${assetsBase}/operator-avatars/${encodeURIComponent(av)}.png`;
 }
 
-export function QuickModalLayer({ tab, state, sim, assetsBase, onSelectTab, onClose, onRerunSim }: Props) {
+export function QuickModalLayer({ tab, state, tactics, assetsBase, onSelectTab, onClose, onRerunSim }: Props) {
   const [attrScope, setAttrScope] = useState<'total' | 'round'>('total');
 
   if (!tab) return null;
@@ -38,7 +32,7 @@ export function QuickModalLayer({ tab, state, sim, assetsBase, onSelectTab, onCl
               class={`ov-tab-btn ${tab === 'sim' ? 'on' : ''}`}
               onClick={() => onSelectTab('sim')}
             >
-              模拟战报
+              WSYX 摆位
             </button>
             <button
               class={`ov-tab-btn ${tab === 'team' ? 'on' : ''}`}
@@ -56,7 +50,7 @@ export function QuickModalLayer({ tab, state, sim, assetsBase, onSelectTab, onCl
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {tab === 'sim' && (
               <button class="ov-btn" onClick={onRerunSim}>
-                ↻ 追加采样重算
+                ↻ 让 WSYX 重算
               </button>
             )}
             {tab === 'attr' && (
@@ -74,109 +68,11 @@ export function QuickModalLayer({ tab, state, sim, assetsBase, onSelectTab, onCl
         </div>
 
         <div class="ov-modal-body">
-          {tab === 'sim' && <SimTab sim={sim} />}
+          {tab === 'sim' && <WsyxTacticsDetail state={state} tactics={tactics} assetsBase={assetsBase} onRerun={onRerunSim} />}
           {tab === 'team' && <TeamTab state={state} assetsBase={assetsBase} />}
           {tab === 'attr' && <AttrTab state={state} scope={attrScope} />}
         </div>
       </div>
-    </div>
-  );
-}
-
-function SimTab({ sim }: { sim: SimViewState | null }) {
-  const res = sim?.result ?? null;
-  if (!res) {
-    return (
-      <div class="ov-muted" style={{ padding: '16px 4px', textAlign: 'center' }}>
-        {sim?.status === 'running' ? '正在运行多核战斗推演…' : sim?.error || sim?.reason || '暂无当前波次推演结果'}
-      </div>
-    );
-  }
-
-  const leakPct = Math.round(res.leakProb * 100);
-  const maxDmg = Math.max(1, ...res.unitStats.map((u) => u.avgDmg));
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      {!res.isSelf && (
-        <div class="ov-muted">队友 {res.seat}P 战前推演 · 未计入本回合主动指令标记</div>
-      )}
-      {res.bountySummary && <div><BountyVerdict summary={res.bountySummary} /></div>}
-      <SimDetails result={res} />
-      <div class="ov-stat-grid">
-        <div class="ov-stat-box">
-          <div class="ov-stat-lbl">0 漏概率</div>
-          <div class="ov-stat-val mono" style={{ color: leakPct === 0 ? 'var(--ak-emerald)' : 'var(--ak-amber-soft)' }}>
-            {Math.round(res.clearProb * 100)}%
-          </div>
-        </div>
-        <div class="ov-stat-box">
-          <div class="ov-stat-lbl">均漏 / 中位 / 区间</div>
-          <div class="ov-stat-val mono" style={{ color: res.meanLeaks > 0 ? 'var(--ak-rose)' : 'var(--ak-emerald)' }}>
-            {res.meanLeaks} <span style={{ fontSize: '12px', color: '#94a3b8' }}>({res.minLeaks}–{res.maxLeaks})</span>
-          </div>
-        </div>
-        <div class="ov-stat-box">
-          <div class="ov-stat-lbl">样本 / 耗时</div>
-          <div class="ov-stat-val mono">
-            {res.seeds}遍 · {res.meanTime}s
-          </div>
-        </div>
-        <div class="ov-stat-box">
-          <div class="ov-stat-lbl">预计掉血</div>
-          <div class="ov-stat-val mono" style={{ color: res.meanLpr > 0 ? 'var(--ak-rose)' : '#cbd5e1' }}>
-            -{res.meanLpr}
-          </div>
-        </div>
-      </div>
-
-      {res.topLeaked.length > 0 && (
-        <div>
-          <div class="ov-subhead">高频漏怪</div>
-          <div class="ov-chip-wrap">
-            {res.topLeaked.map((e) => (
-              <span key={e.id} class="ov-pill-rose mono">
-                {e.name} ×{e.avgCount} ({Math.round(e.leakRate * 100)}%)
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {res.layerGains.length > 0 && (
-        <div>
-          <div class="ov-subhead">预计本波叠层</div>
-          <div class="ov-chip-wrap">
-            {res.layerGains.map((g) => (
-              <span key={g.id} class="ov-pill-cyan mono">
-                {g.name} +{g.avgLayers}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {res.unitStats.length > 0 && (
-        <div>
-          <div class="ov-subhead">干员输出 / 阵亡率</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            {res.unitStats.slice(0, 8).map((u) => (
-              <div key={u.uid} class="ov-unit-row">
-                <span style={{ width: '108px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>
-                  {u.name}{u.elite ? ' ★' : ''}
-                </span>
-                <div class="ov-progress-track" style={{ flex: 1 }}>
-                  <div style={{ width: `${Math.round((u.avgDmg / maxDmg) * 100)}%`, background: 'var(--ak-amber)' }} />
-                </div>
-                <span class="mono" style={{ width: '104px', textAlign: 'right' }}>{fmtNum(u.avgDmg)} · {Math.round(u.dmgShare * 100)}%</span>
-                <span class="mono" style={{ width: '56px', textAlign: 'right', color: u.endDeadRate >= 0.3 ? 'var(--ak-rose)' : '#94a3b8' }}>
-                  {u.endDeadRate > 0 ? `亡${Math.round(u.endDeadRate * 100)}%` : `${u.avgKills}杀`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { auditPredictions } from '../src/tactics/prediction.js';
 import { forecast } from '../src/tactics/forecast.js';
 import { checkEntry } from '../src/tactics/feed.js';
 import { layout,loadRuntime,makeContext,analyze,verify } from '../src/tactics/runtime.js';
+import { createRoundLayerEvaluator } from '../src/tactics/round-layers.js';
 import { timeline } from '../src/tactics/replay.js';
 
 // Opt-in. WSYX_TEST_LIVE may point to the built vendored fork or an extracted packaged arknights-live.exe.
@@ -59,7 +60,19 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
       assert.equal(r.scores.length,r.evaluated);
+      const teammateSnap={...snap,seat:snap.seat===1?2:1,isSelf:false,cmdUses:[],actualBattle:null,
+        roundStats:{refreshes:0,buys:0,sells:0,spent:0,gainedChess:0,arts:0}};
+      const teammate=await analyze(rt,teammateSnap,{profile:'quick',locked:snap.board.map(u=>u.uid)});
+      assert.equal(teammate.evaluated,1);
+      assert.ok(teammate.assumptions.some(x=>x.includes('队友')));
+      assert.ok(Number.isFinite(teammate.baseline.leaks) && Number.isFinite(teammate.baseline.layers));
       if (mode==='multi') {
+        // Battle gains are already committed inside roundLayers(); adding p.layerGains again
+        // would double this round (124 instead of 65 on the pinned fixture).
+        assert.equal(r.baseline.layers,65);
+        assert.equal(r.baseline.byBond.skillfulShip,15);
+        assert.ok(Object.keys(r.baseline.byUnit||{}).length>0);
+        assert.ok(Object.keys(r.baseline.byStage||{}).includes('battle'));
         const first=rounds[0].entry;
         const {tips}=prepareWaves(first,makeContext(rt,first));
         assert.ok(tips.some(t=>t.reason.includes('胄')));
@@ -81,7 +94,7 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
         assert.ok(Number.isFinite(review.results.baseline.layers));
         assert.ok(Number.isFinite(review.results.guard.leaks));
       }
-      await assert.rejects(analyze(rt,{...snap,isSelf:false}),/仅对本席/);
+      await assert.rejects(analyze(rt,{...snap,phase:'battle'}),/仅对本席或观战队友/);
       await assert.rejects(analyze(rt,{...snap,waveActions:[]}),/波次/);
     }
   });
@@ -104,4 +117,69 @@ test('counter recommendations use names available in both supported Live data se
       for (const name of names) assert.ok(known.has(name),version+' '+table+' '+name);
     }
   }
+});
+
+test('round-boundary layer gains use real content handlers and respond to placement',{skip:!root,timeout:30000},async()=>{
+  const paths=layout(root);
+  const rt=await loadRuntime(paths,'V3_1_1');
+  try {
+    const rows=timeline(paths,join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-single-full.jsonl'));
+    let snap=null;
+    for (const row of rows) {
+      const s=checkEntry(row.entry).snapshot;
+      if (s?.isSelf && s.phase==='prep' && s.round===11 && s.board.length===8 && s.board.some(u=>u.uid===217)) { snap=s; break; }
+    }
+    assert.ok(snap, '缺少含帕拉斯（uid=217）的第 11 回合休整期夹具');
+    const {gd}=rt.spec.getGameData(rt.ctx,snap.modeId);
+    const result={unitsEnd:snap.board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+    const base=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result).gains;
+    assert.deepEqual(base,{miraShip:9,skillfulShip:18});
+    const i=snap.board.findIndex(u=>u.uid===217);
+    const turned={...snap,board:snap.board.map((u,j)=>j===i?{...u,dir:(u.dir+1)%4}:u)};
+    const changed=createRoundLayerEvaluator(rt.roundLayerSupport,gd,turned,rt.ctx.ds)(result).gains;
+    assert.deepEqual(changed,{ursusShip:9,miraShip:9,skillfulShip:9});
+    assert.notDeepEqual(changed,base);
+  } finally { await rt.close?.(); }
+});
+
+test('DIY and transfer bondList operators count as 炎 in battle and round layers',{skip:!root,timeout:60000},async()=>{
+  const paths=layout(root);
+  const rt=await loadRuntime(paths,'V3_1_1');
+  try {
+    const rows=timeline(paths,join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-single-full.jsonl'));
+    let original=null;
+    for (const row of rows) {
+      const s=checkEntry(row.entry).snapshot;
+      if (s?.isSelf && s.phase==='prep' && s.round===11 && s.board.length===8 && s.board.some(u=>u.uid===217)) { original=s; break; }
+    }
+    assert.ok(original);
+    const snap=structuredClone(original);
+    const loadout=(chessId,extra={})=>{
+      const c=rt.raw.chess[chessId];
+      return {chessId,charId:c.charId,charType:0,skillIndex:0,potentialRank:5,currentEquip:'',cultivateEffectId:'',bondList:[],...extra};
+    };
+    snap.board=[
+      {uid:9001,chessId:'chess_char_4_07_a',name:'余',x:5,y:5,dir:1,items:[],loadout:loadout('chess_char_4_07_a')},
+      {uid:9002,chessId:'chess_char_2_24_a',name:'截云',x:5,y:6,dir:1,items:[],loadout:loadout('chess_char_2_24_a')},
+      {uid:9003,chessId:'chess_char_6_diy1_a',name:'赤刃明霄陈',x:4,y:7,dir:1,items:[],loadout:{charType:3,charId:'char_1050_chen3',skillIndex:0,currentEquip:'',potentialRank:5,cultivateEffectId:'',bondList:['yanShip']}},
+      {uid:9004,chessId:'chess_char_4_18_a',name:'霍尔海雅',x:4,y:8,dir:1,items:[],loadout:loadout('chess_char_4_18_a',{bondList:['yanShip']})},
+      {uid:9005,chessId:'chess_char_2_17_a',name:'渡桥',x:4,y:9,dir:1,items:[],loadout:loadout('chess_char_2_17_a',{bondList:['yanShip']})},
+    ];
+    snap.bench=[]; snap.summons=[];
+    snap.bonds=snap.bonds.map(b=>({...b,active:false,count:0,layers:0}));
+    Object.assign(snap.bonds.find(b=>b.id==='yanShip'),{active:true,count:4,layers:0});
+    const built=rt.spec.buildSpecFromSnapshot(snap,rt.ctx);
+    const units=built.spec.players[0].units;
+    assert.deepEqual(units.find(u=>u.uid===9003).diy,{charId:'char_1050_chen3',skillIndex:0});
+    assert.deepEqual(units.find(u=>u.uid===9004).bondList,['yanShip']);
+    const r=await rt.pool.submit('battle',{spec:{...built.spec,seed:42},players:[built.playerId]}).promise;
+    assert.equal(r.crashed,false); assert.equal(r.errors?.length||0,0);
+    const p=r.result.perPlayer[built.playerId];
+    assert.ok((p.layerGains.yanShip||0)>0,`转炎后的霍尔海雅和自选陈应让炎在战斗中产生层数：${JSON.stringify(p.layerGains)}`);
+    const {gd}=rt.spec.getGameData(rt.ctx,snap.modeId);
+    const total=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(p).gains;
+    assert.ok((total.yanShip||0)>=(p.layerGains.yanShip||0));
+    const metaOnly=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)({...p,layerGains:{},tempLayerGains:{},unitsEnd:[]}).gains;
+    assert.ok((metaOnly.yanShip||0)>=2,'转炎后的渡桥在休整期结束时按自身实际盟约加层');
+  } finally { await rt.close?.(); }
 });

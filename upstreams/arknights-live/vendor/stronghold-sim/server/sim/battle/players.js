@@ -162,6 +162,7 @@ export class BattlePlayers {
     // `potential` (潜能 1–6, 0.2.2) composes the def at it (never a stand-in's); `skin` (docs/SKINS.md) is the
     // appearance the owning player chose and rides through to the unit, so every client draws that model (never a rule)
     const lo = { skillIndex: inp.skillIndex ?? null, moduleId: inp.moduleId ?? null };
+    if (Array.isArray(inp.bondList) && inp.bondList.length) lo.bondList = [...inp.bondList];
     if (inp.standIn === true) lo.standIn = true;
     if (inp.diy && typeof inp.diy === 'object') lo.diy = inp.diy;
     if (inp.standIn !== true && isPotential(inp.potential)) lo.potential = inp.potential;

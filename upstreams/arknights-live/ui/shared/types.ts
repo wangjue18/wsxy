@@ -13,6 +13,7 @@ export type { LiveBattleUnitStack } from '../../src/engine/attribution';
 export type { BanPagerComboView, BanPhoneComboView } from '../../src/engine/engine';
 import type { SimViewState } from '../../src/main/sim-service';
 import type { LiveStatus } from '../../src/live/session';
+import type { WsyxTacticsState } from './wsyx-tactics';
 
 export type {
   BanBondView,
@@ -24,6 +25,7 @@ export type {
   LiveStatus,
   SimViewState,
   ViewState,
+  WsyxTacticsState,
   WaveView,
 };
 
@@ -160,6 +162,8 @@ export interface OverlayBridgeApi {
   routeData: () => Promise<unknown>;
   terrainMap: (levelId: string, stage: string) => Promise<unknown>;
   simRun: (req?: { seat?: number; targetRound?: number; seeds?: number; force?: boolean }) => Promise<SimViewState>;
+  wsyxTactics: () => Promise<WsyxTacticsState | null>;
+  wsyxTacticsRun: () => Promise<boolean>;
   onFrame: (cb: (payload: OverlayFramePayload) => void) => () => void;
   onSimState: (cb: (sim: SimViewState) => void) => () => void;
   onStatus: (cb: (status: OverlayRuntimeStatus) => void) => () => void;

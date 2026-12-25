@@ -92,3 +92,11 @@
 .wave-advice p { margin:5px 0; }
 .wave-options { display:block; color:#c8dae8; }
 .wave-note { border-left:2px solid #426379; padding-left:10px; }
+.layer-breakdown { margin:12px 0; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:rgba(17,31,46,.55); }
+.layer-head { font-size:12px; font-weight:700; color:#b7d8ed; margin-bottom:7px; }
+.layer-units { display:grid; gap:5px; }
+.layer-unit { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; font-size:12px; }
+.layer-name { color:#dbe9f4; font-weight:600; }
+.layer-total { color:#7dd3fc; font-variant-numeric:tabular-nums; }
+.layer-detail { color:#8fa9bc; font-size:11px; }
+.layer-stages { margin:8px 0 0; color:#e3c88c; font-size:11px; }

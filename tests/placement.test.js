@@ -64,6 +64,17 @@ test('corrupt input, inconsistent samples and simulator failures stop the entire
     {evaluate:async()=>{throw Error('failed');}}]) await assert.rejects(recommend({...opts,...fields}));
   for (const run of [{},{leaks:-1,gains:{}},{leaks:1,gains:{a:NaN}}]) assert.throws(()=>scoreRuns([run]));
 });
+test('per-unit and per-stage layer attribution is averaged per sample and keeps the ranked totals',async()=>{
+  const score=scoreRuns([
+    {leaks:0,gains:{A:2},byUnit:{'1':{A:2}},byStage:{battle:{A:2}}},
+    {leaks:1,gains:{A:4},byUnit:{'1':{A:3},'2':{A:1}},byStage:{battle:{A:1},prepEnd:{A:3}}},
+  ]);
+  assert.equal(score.layers,3);
+  assert.deepEqual(score.byUnit,{'1':{A:2.5},'2':{A:0.5}});
+  assert.deepEqual(score.byStage,{battle:{A:1.5},prepEnd:{A:1.5}});
+  assert.throws(()=>scoreRuns([{leaks:0,gains:{A:1},byUnit:{'1':{A:-1}}}]),/叠层归因数据异常/);
+  assert.throws(()=>scoreRuns([{leaks:0,gains:{A:1},byStage:{battle:'bad'}}]),/叠层归因数据异常/);
+});
 test('cancellation stops publication of in-flight samples',async()=>{
   const controller=new AbortController();
   let count=0;

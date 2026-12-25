@@ -35,6 +35,8 @@ contextBridge.exposeInMainWorld('overlayApi', {
   routeData: () => ipcRenderer.invoke('maps:routes'),
   terrainMap: (levelId: string, stage: string) => ipcRenderer.invoke('maps:get', levelId, stage),
   simRun: (req?: unknown) => ipcRenderer.invoke('sim:run', req),
+  wsyxTactics: () => ipcRenderer.invoke('wsyx:tactics:get'),
+  wsyxTacticsRun: () => ipcRenderer.invoke('wsyx:tactics:run'),
   onFrame: (cb: (payload: unknown) => void) => sub('overlay:frame', cb),
   onSimState: (cb: (sim: unknown) => void) => sub('overlay:sim', cb),
   onStatus: (cb: (status: unknown) => void) => sub('overlay:status', cb),

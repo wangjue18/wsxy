@@ -30,6 +30,7 @@ const enemyExpandMod = await import('../ui/shared/enemy-expand.ts');
 const enemyIconMod = await import('../ui/shared/enemy-icon.ts');
 const projMod = await import('../ui/shared/board-projection.ts');
 const routesMod = await import('../ui/shared/routes-solver.ts');
+const wsyxTacticsMod = await import('../ui/shared/wsyx-tactics.ts');
 const { LiveEngine } = require(path.join(root, 'dist/engine/engine.js'));
 const { DamageTracker } = require(path.join(root, 'dist/engine/combat.js'));
 const { loadChessData } = require(path.join(root, 'dist/engine/chess.js'));
@@ -1524,6 +1525,25 @@ test('updater-ui: 主动下载失败错误条保活、对局延后自动清理�
   assert.equal(ui.applyError, '');
   assert.equal(ui.showErrorBar, true);
   assert.equal(isUpdateBarVisible(ui), true);
+});
+
+test('WSYX 推演快照按本席/回合/摆位签名校验，不展示旧局面建议', () => {
+  const state = {
+    round: 9, mySeat: 1,
+    board: [{ id: 2, x: 5, y: 6, dn: 1 }, { id: 1, x: 4, y: 7, dn: 3 }],
+  };
+  const signature = wsyxTacticsMod.overlayBoardSignature(state.board);
+  const payload = {
+    schema: 'wsyx.overlay-tactics/1', updatedAt: 1, follow: true, status: 'ready',
+    round: 9, seat: 1, boardSignature: signature, result: { plans: [] },
+  };
+  assert.equal(wsyxTacticsMod.matchesWsyxState(payload, state), true);
+  assert.equal(wsyxTacticsMod.matchesWsyxState(payload, { ...state, round: 10 }), false);
+  assert.equal(wsyxTacticsMod.matchesWsyxState(payload, {
+    ...state, board: [{ ...state.board[0], x: 4 }, state.board[1]],
+  }), false, '摆位改变后旧建议必须失配');
+  assert.equal(wsyxTacticsMod.matchesWsyxState(payload, { ...state, mySeat: 2 }), false);
+  assert.equal(wsyxTacticsMod.matchesWsyxState({ ...payload, follow: false }, state), false);
 });
 
 console.log(`\n全部通过：${passed} / ${passed}`);

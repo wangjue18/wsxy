@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { BanBondView, LiveStatus, OverlayRuntimeStatus, SimViewState, ViewState } from '@shared/types';
+import type { BanBondView, LiveStatus, OverlayRuntimeStatus, ViewState } from '@shared/types';
 import { resolveCompanionStatus, resolveFullscreenTopBarMode } from '@shared/phase-layout';
 import { AssistBalanceWidget, RoundStacksWidget } from '@shared/LiveRailWidgets';
 import { BanSinglePopover, InlineBanChipsWidget, hasPagerShop3Access } from '@shared/BanPoolWidgets';
@@ -10,7 +10,7 @@ interface Props {
   listening: boolean;
   livePhase?: LiveStatus['phase'] | null;
   state: ViewState | null;
-  sim: SimViewState | null;
+  tacticsRunning?: boolean;
   status: OverlayRuntimeStatus;
   panelOpacity: number | null;
   assetsBase: string;
@@ -40,7 +40,7 @@ export function FullscreenTopBar({
   listening,
   livePhase,
   state,
-  sim,
+  tacticsRunning = false,
   status,
   panelOpacity,
   assetsBase,
@@ -67,7 +67,7 @@ export function FullscreenTopBar({
   const isPrematch = state?.phase === 'prematch' && (!state.round || state.round <= 0);
   const badge = resolveCompanionStatus(state, listening, livePhase);
   const dotCls = badge.dot === 'idle' ? '' : badge.dot;
-  const simRunning = sim?.status === 'running';
+  const simRunning = tacticsRunning;
   const showInGameBan = Boolean(!isPrematch && state?.banPool?.bonds?.length);
   const mode = resolveFullscreenTopBarMode({
     drawerOpen: open,
@@ -318,9 +318,9 @@ export function FullscreenTopBar({
               type="button"
               class={`ov-top-btn ${simRunning ? 'busy' : ''}`}
               onClick={onRerunSim}
-              title="追加采样重算当前波次推演"
+              title="让 WSYX 作战工作台重新推演当前局面（沿用其档位与锁定）"
             >
-              {simRunning ? '↻ 推演中' : '↻ 重算'}
+              {simRunning ? '↻ WSYX 推演中' : '↻ WSYX 重算'}
             </button>
           </div>
 
