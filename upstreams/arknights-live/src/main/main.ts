@@ -525,12 +525,12 @@ function routeSim(source: StudioSource, state: SimViewState): void {
 
 function broadcastReplay(force = false, preserveView = false, full = false): void {
   if (studioSource !== 'replay') return;
-  // Studio replay owns the same right-hand forecast card. While no live capture
-  // is active, export the replayed engine to the bundled WYX so its existing
-  // placement search produces recommendations for this historical round too.
-  // While live is running, WYX stays on the live seat and the replay panel
-  // simply shows only Live's own forecast until the user switches back.
-  if (!live) publishWysxEngine(replay.engine);
+  // Studio replay owns the same right-hand forecast card. Export the replayed
+  // engine to the bundled WYX so its existing placement search produces
+  // recommendations for this historical round too. While the user is looking
+  // at a replay, that replay gets the single WYSX helper even if live capture
+  // is still running in the background; returning to live gives it back.
+  publishWysxEngine(replay.engine);
   const frame = replay.takeFrame(force, full, preserveView);
   if (!frame) {
     sendStudio('progress', replay.progress);
@@ -565,7 +565,7 @@ function broadcastLive(force = false, full = false): void {
   liveStream.settle();
   // WSYX embedded integration: opt-in read-only preparation export for the bundled workbench.
   // Only the WSYX launcher sets both variables; a normal launch never loads external code.
-  publishWysxEngine(live ? engine : null);
+  publishWysxEngine(studioSource === 'replay' && replay.hasRecord() ? replay.engine : live ? engine : null);
   const state = engine.snapshot();
   if (live || studioSource === 'live') {
     overlayController?.updateFrame({ state, listening: live !== null, live: liveStatus });
@@ -1198,7 +1198,17 @@ app.whenReady().then(() => {
     replaySimService.setPreferences(prefs);
     return prefs;
   });
-  ipcMain.handle('wsyx:tactics:get', () => { syncWsyxTeammateView(); return readWsyxTactics(); });
+  ipcMain.handle('wsyx:tactics:get', () => {
+    if (studioSource === 'replay' && replay.hasRecord()) {
+      // A replay recommendation takes priority over the teammate feed while
+      // it is on screen. Clear an old teammate push so WYX follows replay.
+      if (wsyxTeammateWasActive) {
+        wsyxTeammateWasActive = false;
+        writeWsyxTeammateView(null, null);
+      }
+    } else syncWsyxTeammateView();
+    return readWsyxTactics();
+  });
   ipcMain.handle('wsyx:tactics:run', () => requestWsyxTacticsRun());
   ipcMain.handle('overlay:ready', () => overlayController?.overlayRendererReady());
   ipcMain.handle('rail:ready', () => overlayController?.railRendererReady());

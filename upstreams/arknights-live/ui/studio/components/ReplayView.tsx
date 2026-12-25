@@ -873,7 +873,7 @@ export function ReplayView(props: Props) {
             {/* Tab 1: 敌情与推演（Boss 回合顶栏由 Boss 战伤害面板取代战前推演） */}
             {effectiveTab === 'enemy' && (
               <>
-                {state && wsyxTactics && !listening && (
+                {state && wsyxTactics && (
                   <div class="st-wsyx-replay" data-wsyx-replay>
                     <WsyxTacticsWidget
                       state={state}
@@ -881,11 +881,6 @@ export function ReplayView(props: Props) {
                       assetsBase={assetsBase}
                       onRerun={onWsyxRun ?? (() => {})}
                     />
-                  </div>
-                )}
-                {state && listening && (
-                  <div class="st-wsyx-replay st-wsyx-replay-off">
-                    WYX 摆位推荐跟随实时局；当前正在监听时，回放只显示下方 Live 战前推演。结束监听或切回纯回放后即可重新计算摆位推荐。
                   </div>
                 )}
                 {showBossDamageCard && state ? (

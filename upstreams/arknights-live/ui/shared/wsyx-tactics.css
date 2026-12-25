@@ -1032,4 +1032,3 @@
 .st-wsyx-replay .ov-btn:hover { background: rgba(56, 189, 248, 0.2); }
 .st-wsyx-replay .ov-progress-track { display: flex; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, 0.14); }
 .st-wsyx-replay .ov-progress-track > div { height: 100%; border-radius: inherit; background: #38bdf8; }
-.st-wsyx-replay-off { color: #fcd34d; font-size: 12px; line-height: 1.55; }
