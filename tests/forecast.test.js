@@ -80,3 +80,22 @@ test('dispatch uses unsold character slots, accounts for duplicates and excludes
   assert.equal(forecast('紧急调度券',{...ctx,shop:[]}).status,'blocked');
   assert.equal(forecast('紧急调度券',{...ctx,shop:ctx.shop.slice(0,1)}).status,'conditional');
 });
+
+test('partial tier windows show guaranteed inclusions only for known rosters',()=>{
+  const ctx=context({cards:[d,a,b,unit('戊')]});
+  const result=forecast('三连发现',ctx);
+  assert.equal(result.status,'open');
+  assert.deepEqual(result.included,['丁']);
+  assert.deepEqual(forecast('三连发现',{...ctx,rosterKnown:false}).included,[]);
+});
+
+test('dispatch pair weights match unordered physical slots and omit sold cards',()=>{
+  const shop=['甲','乙','甲','丙','甲'].map((n,i)=>({kind:'char',n,sold:i===3}));
+  const result=forecast('紧急调度券',context({shop}),null,true);
+  assert.equal(result.status,'open');
+  assert.deepEqual(result.included,['甲']);
+  assert.deepEqual(result.pairs.map(p=>[p.values,p.ways,p.total,p.chance]),[
+    [['甲','甲'],3,6,.5],[['甲','乙'],3,6,.5]
+  ]);
+  assert.deepEqual(forecast('紧急调度券',context({shop})).pairs,[]);
+});

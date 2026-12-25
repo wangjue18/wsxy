@@ -246,6 +246,14 @@ function forecasts(view,command) {
         panel.append(el('h3',g.label+(g.take?' · 取 '+g.take+(g.repeat?'，可重复':''):'')),
           group('chips',...g.values.map(v=>el('span',v,wanted.has(v)?'tracked':''))));
       }
+      if (value.included?.length) panel.append(el('p','按当前候选及库存假设必含　'+value.included.join('、')));
+      if (value.pairs?.length) {
+        const pairs=el('details');
+        pairs.append(el('summary','双人组合 · 等权估算（共 '+value.pairs.length+' 种）'));
+        for (const pair of value.pairs) pairs.append(el('p',
+          pair.values.join(' + ')+'　'+pair.ways+'/'+pair.total+' 格对　'+pct(pair.chance)));
+        panel.append(pairs);
+      }
       if (value.odds) panel.append(el('p','至少获得一名的估算概率　'+value.odds.map(o=>o.name+' '+pct(o.chance)).join('　')));
       if (value.status==='open') {
         const draw=el('span',undefined,'tag');

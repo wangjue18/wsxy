@@ -34,8 +34,34 @@ function pickWindow(groups, rule, ctx) {
   if (ctx.rosterKnown && groups.every(g => g.values.length === g.take)) {
     return only(groups.flatMap(g => g.values), rule + '，选项集合唯一，顺序未知', ctx);
   }
-  return pool(groups, rule);
+  const included = ctx.rosterKnown
+    ? groups.filter(g => g.take === g.values.length).flatMap(g => g.values) : [];
+  return pool(groups, rule, { included });
 }
+// Count physical slots first. Each unordered pair of distinct slots has equal weight.
+function dispatchDistribution(list, n) {
+  const counts = new Map();
+  for (const name of list) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const names = [...counts.keys()];
+  const chooseTwo = k => k * (k - 1) / 2;
+  const total = n === 1 ? list.length : chooseTwo(list.length);
+  const odds = names.map(name => {
+    const other = list.length - counts.get(name);
+    return { name, chance: 1 - (n === 1 ? other : chooseTwo(other)) / total };
+  });
+  const pairs = [];
+  if (n === 2) {
+    for (const [i, a] of names.entries()) {
+      for (const b of names.slice(i)) {
+        const ways = a === b ? chooseTwo(counts.get(a)) : counts.get(a) * counts.get(b);
+        if (ways) pairs.push({ values: [a, b], ways, total, chance: ways / total });
+      }
+    }
+    pairs.sort((a,b) => b.ways - a.ways);
+  }
+  return { odds, pairs, included: odds.filter(o => o.chance === 1).map(o => o.name) };
+}
+
 function beaconGift(target, teammates) {
   if (!teammates?.length) return '';
   const alive = teammates.filter(t => t.hp !== 0);
@@ -141,12 +167,8 @@ export function forecast(item, ctx, uid, advanced = false) {
       const list = slots.map(x => x.n);
       const n = Math.min(list.length, count);
       if (list.length === n || new Set(list).size === 1) return only(list.slice(0,n), '按当前货架可获得的干员，须有库存', ctx);
-      const odds = [...new Set(list)].map(name => {
-        const other = list.filter(x => x !== name).length;
-        const miss = n === 1 ? other / list.length : other * (other - 1) / (list.length * (list.length - 1));
-        return { name, chance: 1 - miss };
-      });
-      return pool([group('货架干员', list, n)], '假设库存充足，按未售干员格等概率不放回抽取 ' + n + ' 名，同名各占一格', { odds });
+      const { odds, pairs, included } = dispatchDistribution(list, n);
+      return pool([group('货架干员', list, n)], '假设库存充足，按未售干员格等概率不放回抽取 ' + n + ' 名，同名各占一格', { odds, pairs, included });
     }
   }
 }
