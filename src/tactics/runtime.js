@@ -135,9 +135,9 @@ export function makeContext(runtime, entry) {
 
 function build(runtime,snapshot) {
   const { spec,ctx,raw } = runtime;
-  assert(snapshot && snapshot.isSelf && snapshot.phase === 'prep' && !snapshot.isFutureWave &&
-    snapshot.round === snapshot.currentRound && snapshot.gameVersion === runtime.version,
-    '仅对本席当前普通回合的休整期做推演');
+  assert(snapshot && snapshot.isSelf && snapshot.phase === 'prep' && (snapshot.isFutureWave ?
+      snapshot.round>snapshot.currentRound && snapshot.round<=13 : snapshot.round===snapshot.currentRound) && snapshot.gameVersion === runtime.version,
+    '仅对本席普通回合的休整期做推演');
   assert(Array.isArray(snapshot.board) && snapshot.board.length && snapshot.board.length <= 36, '没有有效上阵干员');
   assert(own(raw.stages,snapshot.mapId) && own(raw.config.modes,snapshot.modeId),'地图或难度未知');
   assert(snapshot.waveActions?.length && snapshot.waveActions.length <= 160 &&

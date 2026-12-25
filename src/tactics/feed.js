@@ -6,6 +6,13 @@ export function checkEntry(e) {
       ![1,2,3,4].includes(e.seat) || !['V3_1','V3_1_1'].includes(e.gameVersion) ||
       !list(e.visible,80) || !list(e.stock,512) || !list(e.shop,24) || !list(e.inventory,80) ||
       !list(e.teammates,3) || !list(e.options,20) || !list(e.commandChoices,20)) throw Error('局面格式或数据版本不受支持');
+  const label=v=>typeof v==='string' && v.length<=160;
+  if (e.waves!==undefined && (!list(e.waves,15) || new Set(e.waves.map(w=>w?.round)).size!==e.waves.length ||
+      e.waves.some(w=>!w || !Number.isInteger(w.round) || w.round<1 || w.round>15 ||
+        ![w.type,w.label,w.boss].every(label) || !list(w.actions,160) || !list(w.enemies,160) ||
+        w.enemies.some(x=>!label(x?.name) || !Number.isSafeInteger(x.count) || x.count<1) ||
+        w.actions.some(a=>!label(a?.id) || !Number.isSafeInteger(a.index) || !Number.isSafeInteger(a.count)))))
+    throw Error('波次计划格式错误');
   const s=e.snapshot;
   if (s && (s.gameVersion!==e.gameVersion || s.seat!==e.seat || !s.isSelf || s.phase!=='prep' ||
       s.round!==e.round || s.currentRound!==e.round || s.isFutureWave || s.actualBattle ||

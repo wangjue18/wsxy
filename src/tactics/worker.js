@@ -1,3 +1,4 @@
+import {prepareWaves,battleSnapshot} from './waves.js';
 import { readFileSync } from 'node:fs';
 import { recordId } from '../core/record.js';
 import { join } from 'node:path';
@@ -16,7 +17,8 @@ const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
 const runtimes=new Map();
 
-async function simulate() {
+let simulated;
+async function simulate(target) {
   cancel();
   lastSearch=null;
   if (!current || !canBattle(current.entry)) return;
@@ -24,8 +26,9 @@ async function simulate() {
   const progress=stats=>{if (!signal.aborted) send('progress',stats);};
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
-    const result=await analyze(runtime,current.entry.snapshot,{profile,locked:locks,signal,progress});
-    if (!signal.aborted) {lastSearch=result;send('result',{result});}
+    simulated=battleSnapshot(current.entry,target);
+    const result=await analyze(runtime,simulated,{profile,locked:locks,signal,progress});
+    if (!signal.aborted) {result.targetRound=simulated.round;lastSearch=result;send('result',{result});}
   } catch (err) {
     if (!signal.aborted) send('failure',{message:err.message});
   } finally { if (active===controller) active=null; }
@@ -36,7 +39,7 @@ async function validateWinners({bond,cap}) {
   const controller=active=new AbortController(), signal=controller.signal;
   try {
     const progress=stats=>{if (!signal.aborted) send('verifying',stats);};
-    const report=await verify(runtime,current.entry.snapshot,lastSearch,{bond,cap},signal,progress);
+    const report=await verify(runtime,simulated,lastSearch,{bond,cap},signal,progress);
     if (!signal.aborted) send('verified',{report});
   } catch(err) {
     if (!signal.aborted) send('verifyFailure',{message:err.message});
@@ -64,7 +67,7 @@ async function select(index) {
   const board=entry.snapshot?.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
+  send('view',{...prepareWaves(entry),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();
@@ -122,7 +125,7 @@ async function handle(msg) {
     profile=msg.profile;
     const ids=new Set(current.entry.snapshot?.board.map(u=>u.uid));
     locks=msg.locked.filter(uid=>ids.has(uid));
-    return simulate();
+    return simulate(msg.target);
   }
 }
 process.on('message',msg=>handle(msg).catch(err=>send('error',{message:err.message})));

@@ -79,6 +79,7 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 沿用当前阵容，不含未来养成、悬赏及临时增援。','tip'));
   if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
@@ -285,6 +286,22 @@ function forecasts(view,command) {
     }};
 }
 
+function wavePanel(view) {
+  const box=group('card');
+  const details=el('details');
+  details.append(el('summary','整局敌情 · 已知 '+view.waves.length+' / 15 回合'));
+  for (const w of view.waves) {
+    const enemies=w.enemies.map(e=>e.name+' ×'+e.count).join('、');
+    details.append(el('p','R'+w.round+(w.round===view.round?' 本轮':'')+'　'+
+      [w.boss,w.label,enemies].filter(Boolean).join(' · '),w.round===view.round?'target-text':''));
+  }
+  if (view.waves.length<15) details.append(el('p','未收到完整开局计划，仅展示已知波次。'));
+  for (const tip of view.tips) box.append(el('strong',tip.rounds.map(r=>'R'+r).join(' / ')+'　'+tip.reason),
+    el('p',tip.choices.join('、')));
+  box.append(details);
+  return box;
+}
+
 function referencePanel(view,refs,id,change) {
   const box=group('references');
   const planView=group('plan-view');
@@ -376,7 +393,7 @@ export function createTactics(api,message,getState=()=>({})) {
       pane.hidden=tab!=='battle'; fc.box.hidden=tab!=='forecast';
     }
     const info=el('small',(follow?'实时 · ':'')+'第 '+round+' 回合 · '+seat+'P · '+(ctx.level??'—')+' 本 · '+gameVersion);
-    body.replaceChildren(group('segments',a,b,info),panel,pane,fc.box);
+    body.replaceChildren(group('segments',a,b,info),wavePanel(view),panel,pane,fc.box);
     if (!follow) tab=view.effect || !board.length ? 'forecast' : 'battle';
     switchTab(tab);
     if (!board.length) {
@@ -400,8 +417,11 @@ export function createTactics(api,message,getState=()=>({})) {
     lockList.append(pins,el('p','切换局面会重置手动锁定。'));
     const run=btn('重新推演',start,'primary'), cancel=btn('取消',()=>send('cancel'));
     cancel.hidden=true;
-    function start(){send('run',{locked:[...locks],profile:choose.value});}
-    control.append(choose,run,cancel);
+    const target=select('预演波次',[[String(round),'本轮 R'+round],...view.waves
+      .filter(w=>w.round>round && w.round<=13 && !w.boss && w.actions.length)
+      .map(w=>[String(w.round),'预演 R'+w.round+' '+w.label])],round,()=>start());
+    function start(){send('run',{target:Number(target.value),locked:[...locks],profile:choose.value});}
+    control.append(target,choose,run,cancel);
     pane.append(control,lockList,status,output);
     if (view.effect) {
       run.textContent='开始推演';

@@ -1,5 +1,17 @@
 // Runs on the assistant's side. Only copy the local preparation view and combat inputs.
 // No transport frames, profiles, game account IDs, paths or authentication fields are exported.
+function preview(s) {
+  const plan=new Map((s.wavePlan||[]).map(w=>[w.round,w]));
+  if (s.wave?.round===s.round && !plan.has(s.round)) plan.set(s.round,s.wave);
+  for (const [round,boss] of [[14,s.plannedBosses?.normal],[15,s.plannedBosses?.hidden]]) {
+    if (boss) plan.set(round,{...plan.get(round),round,boss});
+  }
+  return [...plan.values()].sort((a,b)=>a.round-b.round).map(w=>({
+    round:w.round,type:w.enemyType||'',label:w.enemyTypeName||'',boss:w.boss?.name||'',
+    enemies:(w.enemies||[]).map(({name,count})=>({name,count})),
+    actions:(w.actions||[]).map(({id,index,count})=>({id,index,count}))
+  }));
+}
 function capture(engine) {
   const s = engine.current;
   const seat = s.mySeat;
@@ -8,11 +20,11 @@ function capture(engine) {
   const snapshot = sim ? { ...sim, actualBattle:null } : null;
   const stock = engine.getPlayerLoadouts(seat).map(({ chessId, charId, charType, bondList }) =>
     ({ chessId, charId, charType, bondList }));
-  const visible = [...s.board, ...s.bench].map(u => ({ uid:u.id, name:u.n, code:u.c }));
+  const visible = [...s.board, ...s.bench].map(u => ({ uid:u.id, name:u.n, code:u.c, gear:u.eqn?.slice()||[] }));
   const { shop, term, gold, round, gameVersion, modeId, mapId } = s;
   return {
     schema:'wsyx.tactics/1', round, seat, gameVersion, modeId, mapId, term, gold,
-    snapshot, visible, stock,
+    snapshot, visible, stock, waves:preview(s),
     shop: shop.map(({i,n,kind,p}) => ({i,n,kind,p})),
     offerOpen: !!s.options || (shop.length > 0 && shop.every(x=>x.p === 0)),
     options: s.options?.slice() || [],

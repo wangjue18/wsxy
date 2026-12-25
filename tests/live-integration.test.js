@@ -1,3 +1,4 @@
+import {prepareWaves,battleSnapshot} from '../src/tactics/waves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -19,6 +20,8 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       const rows=timeline(paths,file);
       const rounds=rows.filter(row=>!row.effect);
       assert.equal(rounds.length,15);
+      for (const r of rounds) checkEntry(r.entry);
+      assert.equal(rounds[0].entry.waves.length,15);
       const events=rows.filter(row=>row.effect);
       assert.equal(events.length,21);
       const report=auditPredictions(rows,e=>makeContext(rt,checkEntry(e)));
@@ -51,6 +54,9 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
       assert.equal(r.scores.length,r.evaluated);
       if (mode==='multi') {
+        assert.ok(prepareWaves(rounds[0].entry).tips.some(t=>t.reason.includes("胄")));
+        const future=await analyze(rt,battleSnapshot(selected.entry,9),{profile:"quick",locked:snap.board.map(u=>u.uid)});
+        assert.equal(future.evaluated,1);
         const review=await verify(rt,snap,r,{bond:'',cap:'any'});
         assert.equal(review.seeds,6);
         assert.ok(Number.isFinite(review.results.baseline.layers));
