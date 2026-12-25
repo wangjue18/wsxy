@@ -3,8 +3,8 @@ WSYX 内置上游程序方向：思路与 TODO
 
 分支：feat/embedded-upstreams
 起点：8e66452（main）
-状态：只记录思路，尚未开始实施。本分支暂不拉取上游源码、不改运行时代码、不改打包脚本。
-说明：待办项均为 [ ] 表示未开始；方向是建议方案，不是已经承诺或已验证的结论。
+状态：第一阶段（内置 Arknights Live）已实现并完成本机/打包验证；第二、三阶段未开始。实施记录见 docs/EMBEDDED.md 与 git 提交历史。
+说明：待办项 [x] 表示已完成并有对应代码/验证，[ ] 表示尚未开始。
 
 一、要解决的问题
 ----------------
@@ -69,15 +69,15 @@ WSYX 内置上游程序方向：思路与 TODO
 -----------------------------------------------
 原因：它是战术推演、回放和实时局面的核心，现有需要用户选目录的执行方式也主要卡在这里。
 
-- [ ] 固定基线：Arknights Live v0.3.1 源码，参考提交 d0ad634639818660bf15aa88abaeb30b249950cb。
-- [ ] 纳入自己的 fork/上游目录，保留 LICENSE，记录与上游的差异。
-- [ ] 打通构建：引擎 dist/engine、scripts/sim-spec-builder.mjs、vendor/stronghold-sim，以及 Live 原生/采集部分。
-- [ ] 让 WSYX 运行时从包内固定可信目录加载上述产物，替换当前依赖用户安装目录/环境变量的做法。
-- [ ] 把实时局面采集（现在需要把 exporter 打补丁进用户自己的 Live 源码）做进自己的 fork，构建进安装包。
-- [ ] 首领联算等依赖 Live 本地评测脚本的能力同样只指向内置 fork 产物。
-- [ ] 打包脚本内置构建产物，校验包内存在且版本正确。
-- [ ] 更新模块管理：目标形态下不再要求用户选择 Arknights Live exe、不再要求用户执行 bridge install。
-- [ ] 补齐测试：内置路径解析、缺文件/版本不符、子进程启动失败、打包后 worker 与引擎可用。
+- [x] 固定基线：Arknights Live v0.3.1 源码，参考提交 d0ad634639818660bf15aa88abaeb30b249950cb。
+- [x] 纳入自己的 fork/上游目录（upstreams/arknights-live），保留 LICENSE，差异记录在 docs/EMBEDDED.md 与打包内 WSYX-FORK-NOTICE.txt。
+- [x] 打通构建：引擎 dist/engine、scripts/sim-spec-builder.mjs、vendor/stronghold-sim，以及 Live 原生/采集部分；统一入口 npm run build:live。
+- [x] 让 WSYX 运行时从包内固定可信目录加载上述产物，替换当前依赖用户安装目录/环境变量的做法（src/tactics/embedded.js；打包态忽略外部路径）。
+- [x] 把实时局面导出钩子做进自己的 fork 并构建进安装包；WSYX 启动内置 Live 时自动注入导出环境，不再要求用户给源码打补丁。真实游戏对局中的采集表现仍待实机验证。
+- [x] 首领联算等依赖 Live 本地评测脚本的能力同样只指向内置 fork 产物；补齐 extraResources 与 CommonJS 作用域并跑通集成测试。
+- [x] 打包脚本内置构建产物，校验包内存在且版本正确；新包已解压并用包内产物跑通集成测试。
+- [x] 更新模块管理：内置 Live 显示「已内置（随 WSYX 分发）」，不要求选择 exe 或执行 bridge install；按钮启动包内程序。
+- [ ] 测试补强：自动化已覆盖内置路径解析、缺文件、开发覆盖、打包态忽略外部路径、真实集成与打包后引擎；版本不符和子进程启动失败的故障注入用例、模块界面点击的端到端自动化仍待补。
 
 验收标准（第一阶段）：
 - 干净 Windows 机器不装 Node.js、不装 Arknights Live、不做任何模块配置，只解压/安装 WSYX 即可打开回放并使用战术推演。

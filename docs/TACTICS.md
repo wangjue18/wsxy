@@ -1,11 +1,11 @@
 # 战术推演 · v0.3.0
 
-战术页独立于历史摘要。工作台通过本机可信的 [Arknights Live v0.3.1](https://github.com/c-x-b/arknights-live/releases/tag/v0.3.1) 读取战局和执行战斗模拟，结果只供手动决策。没有安装 Live 时仍可使用历史摘要。
+战术页独立于历史摘要。工作台使用随 WSYX 分发的内置 [Arknights Live v0.3.1](https://github.com/c-x-b/arknights-live/releases/tag/v0.3.1) fork 读取战局和执行战斗模拟，结果只供手动决策。用户无需另行安装或配置 Live。
 
 ## 从回放开始
 
-1. Windows 下完整解压或安装 Live，在工作台的「模块管理 → Arknights Live → 选择程序」选中 arknights-live.exe。保留同目录的 resources。工作台会在子进程**执行所选安装目录中的 JavaScript**，请核对来源。不要选择来历不明的程序。
-2. 进入「战术推演 → 打开 Live 回放」，选择 Live 保存的单局 JSONL 文件，最大 64 MiB。历史摘要不保存原始帧，之前导入的摘要需要重选源文件。
+1. 无需安装或配置上游。内置 Arknights Live 的源码、构建与打包都在 WSYX 仓库中完成（见 [内置上游说明](EMBEDDED.md)）。「模块管理 → Arknights Live」会显示「已内置（随 WSYX 分发）」，不再需要选择 exe。
+2. 直接进入「战术推演 → 打开 Live 回放」，选择 Live 保存的单局 JSONL 文件，最大 64 MiB。历史摘要不保存原始帧，之前导入的摘要需要重选源文件。内置引擎在独立子进程中执行，只从包内固定可信路径加载；打包版忽略外部路径覆盖。
 3. 选择「第 N 回合 · 战前阵容」，系统自动比较原摆位和其他合法摆位。用「锁定干员位置与朝向」限制调整，可取消或更改档位。切换局面会取消旧任务、清空结果及手动锁定。
 4. 选择「道具名 · 目标干员 前」或「三连发现 前」，默认打开使用前预测。需要时点「查看回放结果」核对下一次可识别的选项、资金或阵容变化。事件节点也可以手动启动该时刻的摆位推演。连续三连时，使用前可能已有上一组选项。
 5. 也可以在任一战前局面切到「随机结果」，指定场上或备战席的干员，试算包括未持有道具在内的十种效果。展开「可缩小到唯一结果的目标」能直接切换携带者。# 数字是本局实体编号，同名干员可以分别选中。
@@ -53,25 +53,26 @@
 
 ## 可选实时接入
 
-标准发行版仅支持上述回放入口。若要跟随游戏中的本席休整期，需要一份自己可构建的 Live v0.3.1 源码，按上游说明准备依赖和原生组件。以下命令假设两个仓库在同一父目录，从 wsyx 目录的 PowerShell 执行。
+若要跟随游戏中的本席休整期，使用随 WSYX 内置的 Arknights Live fork，不再需要用户另备源码构建或执行补丁命令。内置 fork 的主进程直接带有只读局面导出钩子。
 
 ```powershell
-node tools/bridge.mjs ..\arknights-live install
-cd ..\arknights-live
-$env:WSYX_EXPORT = '1'
+# 正常安装的用户：直接使用 WSYX.exe，无需运行本段命令
+```
+
+使用步骤：
+1. 在 WSYX 的「模块管理 → Arknights Live」点击「启动内置程序」。WSYX 启动包内 `arknights-live.exe` 时自动设置 `WSYX_EXPORT=1` 和 `WSYX_EXPORT_MODULE` 指向工作的只读导出器，内置 Live 每次更新战前局面就把本席休整期快照写入当前用户主目录的 `.wsyx/current.json`。
+2. 在「战术推演 → 跟随实时局面」。工作台每 500 毫秒检查一次导出文件。同一局面心跳不重复推演，换局面自动重算，文件超过 5 秒未更新时清空建议。离开页面或关闭跟随会停止读取；内置 Live 仍需自行退出。
+3. 实时采集的监听、管理员授权弹窗、Npcap/ETW 选择以及窗口/覆盖层仍由内置 Live 自己的界面负责。WSYX 只负责启动它并读取只读局面导出。未由 WSYX 启动（没有设置导出环境变量）时，内置 Live 不导出任何内容。
+
+```powershell
+# 开发者在仓库内调试内置 fork
+npm run build:live
 npm start
 ```
 
-安装命令只在 Live 开发目录 src/main/main.ts 的状态更新处加入可撤销的导出调用，引用当前工作台路径。保留两个工作目录。此命令不会改写发行版或游戏文件。未设置 WSYX_EXPORT=1 时不导出。另开一个 PowerShell 窗口，在 wsyx 目录运行以下命令。
+导出文件含当前局面、阵容养成、商店和可见队友盟约统计，不含原始网络帧或账号凭据。运行较慢的电脑上频繁调整阵容可能来不及完成推演。修改导出字段时更新 WSYX 的 `src/tactics/exporter.cjs`/`snapshot.cjs`；实时输入读取规则在 `feed.js` 与 `worker.js`。
 
-```powershell
-$env:WSYX_LIVE_ROOT = (Resolve-Path ..\arknights-live).Path
-npm start
-```
-
-WSYX_LIVE_ROOT 指向可信的已构建源码目录，优先于模块管理中登记的程序。进入「战术推演 → 跟随实时局面」。通过导出器每次覆盖写入用户主目录下的 .wsyx/current.json。文件含当前局面、阵容养成、商店和可见队友盟约统计，不含原始网络帧或账号凭据。工作台每 500 毫秒检查一次。同一局面心跳不重复推演，换局面自动重算，文件超过 5 秒未更新时清空建议。运行较慢的电脑上频繁调整阵容可能来不及完成推演。离开页面或关闭数据会停止读取，Live 端导出独立开关。
-
-关闭 Live 后可在 wsyx 目录执行以下命令撤销接入，再按上游方式重新构建 Live。若 Live 异常退出，最后一次快照可能仍留在磁盘，可自行删除 .wsyx/current.json。
+开发期若要对照其他已构建的 Live 源码目录，仍可临时设置 `WSYX_LIVE_ROOT` 启动 WSYX；这只在非打包态生效。旧工具 `tools/bridge.mjs` 只供第三方开发目录实验，内置流程不需要它。若内置 Live 异常退出，最后一次快照可能仍留在磁盘，可自行删除 `.wsyx/current.json`。
 
 ```powershell
 node tools/bridge.mjs ..\arknights-live remove
@@ -79,10 +80,10 @@ node tools/bridge.mjs ..\arknights-live remove
 
 ## 验证
 
-日常可执行 npm test 和 npm run check。带上游匿名样例的集成测试默认为跳过，可在已编译的 Live v0.3.1 源码仓库旁运行以下命令。
+日常可执行 npm test 和 npm run check。带上游匿名样例的集成测试默认为跳过；在本仓库已执行 `npm run build:live` 后，可把本仓库内置 fork 目录作为测试引擎运行：
 
 ```powershell
-$env:WSYX_TEST_LIVE = (Resolve-Path ..\arknights-live).Path
+$env:WSYX_TEST_LIVE = (Resolve-Path upstreams\arknights-live).Path
 npm test
 ```
 

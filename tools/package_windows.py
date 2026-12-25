@@ -15,6 +15,41 @@ RUNTIME = f'electron-v{ELECTRON}-win32-x64.zip'
 # Pin the Windows artifact independently from the download. Update with Electron.
 CHECKSUMS = {'45.3.2': 'cd1ab0d49c2f76838c0c9ff75afefb4d9d85ca59036691932bf35be8eceba98b'}
 NAME = f"WSYX-v{PACKAGE['version']}-win-x64"
+LIVE_DIR = ROOT / 'upstreams' / 'arknights-live' / 'release' / 'win-unpacked'
+LIVE_PREFIX = f'{NAME}/resources/upstreams/arknights-live/'
+LIVE_REQUIRED = (
+    'arknights-live.exe',
+    'resources/app/dist/engine/engine.js',
+    'resources/app/dist/main/main.js',
+    'resources/app/data/versions.json',
+    'resources/scripts/sim-spec-builder.mjs',
+    'resources/scripts/validate-boss-sim.mjs',
+    'resources/scripts/sim-record-sources.mjs',
+    'resources/dist/engine/record.js',
+    'resources/package.json',
+    'resources/vendor/stronghold-sim/server/match/board.js',
+    'resources/bin/ak-cap.exe',
+    'resources/bin/ak-win.exe',
+    'resources/LICENSE',
+)
+LIVE_NOTICE = """WSYX embedded upstream notice
+================================
+
+This package bundles a modified fork of Arknights Live v0.3.1 for the WSYX workbench.
+Upstream project: https://github.com/c-x-b/arknights-live
+Baseline source: d0ad634639818660bf15aa88abaeb30b249950cb (main, 2026-12-24)
+License: GPL-3.0-or-later (see resources/LICENSE and resources/ASSETS.md).
+
+Changes made for WSYX:
+- src/main/main.ts: opt-in read-only preparation export hook for the WSYX launcher.
+  It only runs when WSYX sets both WSYX_EXPORT=1 and WSYX_EXPORT_MODULE.
+- electron-builder.yml and packaging/resources-package.json: package the offline boss
+  evaluation scripts/engine/data under resources/ and scope that subtree as CommonJS.
+
+The modified source lives under upstreams/arknights-live in the WSYX source tree.
+The corresponding source for this binary build is the feat/embedded-upstreams branch
+at the commit containing this notice; the build script is tools/build-live.mjs.
+"""
 
 
 def digest(path):
@@ -30,6 +65,10 @@ def build(runtime, out):
         raise ValueError(f'Unexpected checksum for {RUNTIME}')
     if PACKAGE.get('dependencies'):
         raise ValueError('Review runtime dependencies before packaging')
+    missing_live = [rel for rel in LIVE_REQUIRED if not (LIVE_DIR / rel).is_file()]
+    if missing_live:
+        raise ValueError('Built-in Arknights Live sidecar is missing. Run "npm run build:live" first. Missing: '
+                         + ', '.join(missing_live))
     app = f'{NAME}/resources/app/'
     with zipfile.ZipFile(runtime) as source, zipfile.ZipFile(
         out, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6
@@ -48,11 +87,18 @@ def build(runtime, out):
                 dest.write(path, app + path.relative_to(ROOT).as_posix())
         guide = (ROOT / 'docs/QUICKSTART.txt').read_text(encoding='utf8')
         dest.writestr(f'{NAME}/START-HERE.txt', guide.replace('\n', '\r\n').encode('utf-8-sig'))
+        # Built-in upstream sidecar: a pinned fork compiled by tools/build-live.mjs.
+        for path in sorted(LIVE_DIR.rglob('*')):
+            if path.is_file():
+                dest.write(path, LIVE_PREFIX + path.relative_to(LIVE_DIR).as_posix())
+        dest.writestr(LIVE_PREFIX + 'WSYX-FORK-NOTICE.txt', LIVE_NOTICE.replace('\n', '\r\n').encode('utf-8'))
     with zipfile.ZipFile(out) as archive:
         required = {f'{NAME}/{file}' for file in ('WSYX.exe', 'LICENSE', 'LICENSES.chromium.html',
                     'locales/zh-CN.pak', 'resources.pak', 'icudtl.dat')}
         required.update(app + file for file in (PACKAGE['main'], 'src/desktop/preload.cjs',
                         'src/desktop/index.html', 'src/desktop/renderer.js', 'src/tactics/worker.js'))
+        required.update(LIVE_PREFIX + rel for rel in LIVE_REQUIRED)
+        required.add(LIVE_PREFIX + 'WSYX-FORK-NOTICE.txt')
         missing = required.difference(archive.namelist())
         if missing or archive.testzip():
             raise ValueError(f'Invalid package or missing entries: {missing}')

@@ -19,7 +19,7 @@ export class Session {
     } else child?.kill();
   }
   async open(location,file,follow) {
-    if (!location) throw Error('请先在模块管理选择可信的 arknights-live.exe');
+    if (!location) throw Error('未找到可用的 Arknights Live 运行目录');
     if (!follow) {
       const info=await stat(file);
       if (extname(file).toLowerCase()!=='.jsonl' || !info.isFile() || info.size>64*1024*1024) {

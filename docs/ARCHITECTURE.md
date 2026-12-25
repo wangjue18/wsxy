@@ -16,9 +16,11 @@
 
 第一阶段实际结构：Electron 主进程负责原生文件选择、模块启动、持久化；隔离的 preload 仅暴露固定业务动作；renderer 不具备 Node 或网络访问权限。core/registry 维护静态可信插件和导入入口，core/store 串行、原子替换本机 JSON 状态；plugins/ 中每个源单独实现解析器。未来改用 SQLite 和独立长运行 worker 时保持相同业务接口。
 
+内置上游分支新增 `tactics/embedded.js`：打包态只解析随包分发的 `resources/upstreams/arknights-live`，忽略环境变量和用户旧路径；开发态优先仓库内 `upstreams/arknights-live` 的构建产物，`WSYX_LIVE_ROOT` 仅作开发对照覆盖。Arknights Live 已从外部可选插件升级为带自有源码 fork 的内置 sidecar；StrongholdAssistant/ArkDPS 仍沿用下面的外部登记契约。
+
 ## 当前插件契约
 
-- 每个可信模块在 src/plugins/ 下实现独立对象；index.js 显式注册。
+- 每个可信模块在 src/plugins/ 下实现独立对象；index.js 显式注册。Arknights Live 的引擎与完整程序随包内置，其余外部模块沿用显式登记。
 - 必须有唯一 id、name、source、license、版本、支持的外部入口/扩展名、capabilities 描述及 parse(text, filename) 方法，返回 schema=1 的摘要数组。
 - 文件内容不执行、不据此加载代码。未知插件、重复 id 直接失败；用户须显式选择外部 exe、显式启动，未验签的第三方程序由用户自行核验；本应用不下载或自动启动。capabilities 表示上游范围，不代表统一工作台已经实现。
 - 数据摘要 id 按源与内容哈希；保存来源、观察/导入时间、时长（秒）、结果、覆盖范围、指标及行。Live 原始帧的毫秒跨度换算为秒，记录结束标记不代表已验证完整；DPS 从全程累计样本推导全程平均速率而非上游瞬时/接敌 DPS；缺失用 null。
@@ -26,9 +28,9 @@
 
 ## 战术模块 · 0.2.0
 
-- desktop/session.js 仅接受原生文件选择器确认的回放与预先配置的 Live 运行目录。预加载层只公开固定命令和事件。任何局面中的字符串都不能用来指定引擎代码路径。子进程用于隔离界面阻塞和崩溃，拥有当前用户权限，因此引擎目录必须可信。
+- desktop/session.js 仅接受原生文件选择器确认的回放与主进程解析出的可信 Live 运行目录。打包态该目录固定为包内内置 fork；开发态可用仓库内构建产物或临时覆盖。预加载层只公开固定命令和事件。任何局面中的字符串都不能用来指定引擎代码路径。子进程用于隔离界面阻塞和崩溃，拥有当前用户权限，因此引擎目录必须可信。
 - tactics/snapshot.cjs 把 Live 的本席休整期转换成 wsyx.tactics/1。replay.js 保存每回合最后一个本席休整节点，另为可识别的使用与三连创建事前节点。事后变化单独保留在工作进程，只有 reveal 命令返回。普通历史摘要不受影响。
-- 可选 exporter.cjs 用 wsyx.feed/1 写入时间戳、会话起点和当前局面。feed.js 校验包大小、版本、本席、阶段、数组上限与时效。worker.js 在切换局面时递增 revision 并取消旧任务，防止旧结果覆盖新状态。
+- exporter.cjs 用 wsyx.feed/1 写入时间戳、会话起点和当前局面。内置 Live fork 在主进程状态更新处有可选钩子：仅当 WSYX 启动内置程序并设置 `WSYX_EXPORT=1`、`WSYX_EXPORT_MODULE` 时调用。feed.js 校验包大小、版本、本席、阶段、数组上限与时效。worker.js 在切换局面时递增 revision 并取消旧任务，防止旧结果覆盖新状态。
 - runtime.js 从 Live 读取版本数据并构建候选池和推演输入。forecast.js 仅接收使用前的简化上下文，扩展道具时注册名称、规则、状态和测试。placement.js 独立于具体引擎，以 evaluate 回调获取候选摆位的逐次漏怪与盟约增量。替换引擎需保证相同计数口径、朝向和坐标含义。
 - 其他插件尚未共享战术快照。下方统一事件模型仍属规划。
 

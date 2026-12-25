@@ -12,7 +12,7 @@ const importFile = path => import(pathToFileURL(path).href);
 const own = (obj,key) => obj && Object.hasOwn(obj,key) ? obj[key] : undefined;
 
 export function layout(location) {
-  assert(location, '请先在模块管理选择可信的 arknights-live.exe');
+  assert(location, '未找到可用的 Arknights Live 运行目录');
   const base = resolve(location);
   const root = base.toLowerCase().endsWith('.exe') ? join(dirname(base),'resources') : base;
   const app = existsSync(join(root,'app','dist','engine','engine.js')) ? join(root,'app') : root;

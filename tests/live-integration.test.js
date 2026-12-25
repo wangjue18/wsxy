@@ -5,21 +5,24 @@ import {prepareWaves,battleSnapshot} from '../src/tactics/waves.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { auditPredictions } from '../src/tactics/prediction.js';
 import { forecast } from '../src/tactics/forecast.js';
 import { checkEntry } from '../src/tactics/feed.js';
 import { layout,loadRuntime,makeContext,analyze,verify } from '../src/tactics/runtime.js';
 import { timeline } from '../src/tactics/replay.js';
 
-// Opt-in. The upstream source checkout, its data and its fixtures stay outside this repository.
+// Opt-in. WSYX_TEST_LIVE may point to the built vendored fork or an extracted packaged arknights-live.exe.
+// The anonymous fixtures ship inside the vendored fork source and are never copied into the package.
 const root=process.env.WSYX_TEST_LIVE;
+const fixtures=fileURLToPath(new URL('../upstreams/arknights-live/',import.meta.url));
 test('Live v0.3.1 single and multi preparation views, pre-use predictions and battle simulation',
   {skip:!root,timeout:300000},async t=>{
     const paths=layout(root);
     const rt=await loadRuntime(paths,'V3_1_1');
     t.after(()=>rt.close());
     for (const mode of ['single','multi']) {
-      const file=join(root,'scripts','fixtures','records','fixture-v3_1_1-'+mode+'-full.jsonl');
+      const file=join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-'+mode+'-full.jsonl');
       const rows=timeline(paths,file);
       const rounds=rows.filter(row=>!row.effect);
       assert.equal(rounds.length,15);

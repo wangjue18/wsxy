@@ -1,0 +1,34 @@
+{
+  "sourceRepo": "https://github.com/sganggs/Stronghold-Protocol.git",
+  "license": "GPL-3.0-or-later",
+  "version": "0.4.2",
+  "commit": "fde0305e74d372a5250370fec6c9659e5952b326",
+  "commitDate": "2026-12-20T15:24:17+08:00",
+  "commitSubject": "fix(sim): model enemy_9037_aceel ShieldGen 0.1s poll and Skill2 wind-up",
+  "syncedAt": "2026-12-20T07:24:42.928Z",
+  "versions": [
+    "act3autochess-v3_1",
+    "act3autochess-v3_1_1"
+  ],
+  "localPatches": [
+    {
+      "summary": "Read-only per-unit garrison layer telemetry hooks (unitLayerGains); no combat/RNG behavior changes",
+      "files": [
+        "server/sim/battle/economy.js",
+        "server/sim/content/garrisons/battle.js",
+        "server/sim/content/support/index.js"
+      ]
+    },
+    {
+      "summary": "Apply percentage boosts to the base layer cap before adding the command bonus",
+      "files": ["server/sim/content/garrisons/battle.js"]
+    }
+  ],
+  "stats": {
+    "jsFiles": 494,
+    "jsBytes": 6377845,
+    "dataFiles": 32,
+    "dataBytes": 13322128,
+    "totalBytes": 19699973
+  }
+}

@@ -6,8 +6,10 @@ import {spawn} from 'node:child_process';
 import {Session} from './session.js';
 import {registry} from '../plugins/index.js';
 import {Store} from '../core/store.js';
+import {embeddedLive,embeddedModules,resolveLiveLocation} from '../tactics/embedded.js';
 
 const root=dirname(fileURLToPath(import.meta.url));
+const exporterPath=fileURLToPath(new URL('../tactics/exporter.cjs',import.meta.url));
 let win,store;
 const MAX_BYTES=64*1024*1024;
 function handler(channel,fn){
@@ -23,9 +25,10 @@ app.whenReady().then(()=>{
     webPreferences:{preload:join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
-  handler('state',async()=>({plugins:registry.list(),...await store.read()}));
+  handler('state',async()=>({plugins:registry.list(),embedded:embeddedModules(),...await store.read()}));
   handler('choose-exe',async id=>{
     const p=registry.get(id);
+    if(embeddedLive()?.id===id) throw Error(p.name+' 已内置于 WSYX，无需选择外部程序');
     if(process.platform!=='win32') throw Error('此模块的上游发行版需要 Windows');
     const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});
     if(chosen.canceled) return false;
@@ -35,6 +38,17 @@ app.whenReady().then(()=>{
   });
   handler('launch',async id=>{
     const p=registry.get(id);
+    const live=embeddedLive();
+    if(live?.id===id){
+      if(!live.appExe) throw Error('内置 '+p.name+' 程序尚未完整构建，请重新安装 WSYX 或运行 npm run build:live');
+      const env={...process.env,WSYX_EXPORT:'1',WSYX_EXPORT_MODULE:exporterPath};
+      delete env.ELECTRON_RUN_AS_NODE;
+      await new Promise((resolve,reject)=>{
+        const child=spawn(live.appExe,[],{cwd:dirname(live.appExe),env,shell:false,detached:true,stdio:'ignore',windowsHide:false});
+        child.once('error',reject);child.once('spawn',()=>{child.unref();resolve();});
+      });
+      return '已启动内置 '+p.name+' 并开启只读局面导出；请在内置程序中确认监听与连接状态。';
+    }
     const path=(await store.read()).paths[id];
     if(process.platform!=='win32'||!path||basename(path).toLowerCase()!==p.exe.toLowerCase()||!(await stat(path)).isFile()) throw Error('未配置有效的 Windows 上游程序');
     // Explicit user click only. No automatic injection, capture, downloads or privilege elevation.
@@ -64,8 +78,10 @@ app.whenReady().then(()=>{
   win.webContents.on('render-process-gone',()=>session.close());
   handler('tactics',async (type,data)=>{
     if (type!=='open' && type!=='follow') return session.command(type,data);
-    const location=process.env.WSYX_LIVE_ROOT || (await store.read()).paths['arknights-live'];
-    if (!location) throw Error('请先在模块管理选择可信的 arknights-live.exe');
+    const location=resolveLiveLocation({configured:(await store.read()).paths['arknights-live'],isPackaged:app.isPackaged});
+    if (!location) throw Error(app.isPackaged
+      ? '内置 Arknights Live 推演引擎缺失，请重新安装 WSYX'
+      : '内置 Live 引擎尚未构建（请运行 npm run build:live），也未配置外部 arknights-live.exe');
     if (type==='follow') return session.open(location,null,true);
     const picked=await dialog.showOpenDialog(win,{properties:['openFile'],
       filters:[{name:'Arknights Live 单局回放',extensions:['jsonl']}]});

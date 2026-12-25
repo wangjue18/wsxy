@@ -1,14 +1,18 @@
 WSYX 卫戍协议作战工作台  |  Windows x64 免安装版
+（内置 Arknights Live v0.3.1，无需另行下载或配置）
 
 1. 在 Windows 中右键 ZIP，选择“全部解压”，再打开解压后的文件夹。
 2. 双击 WSYX.exe。请保留旁边的 resources、locales、DLL 等文件。无需安装 Node.js。
 3. 在“模块管理”中可直接导入历史文件。工作台配置和摘要保存在当前用户的 %APPDATA%\wsyx\workspace。
-4. 如需战术推演，完整解压可信的 Arknights Live v0.3.1，保留其 resources 目录。
-   在“模块管理”中为 Arknights Live 选择 arknights-live.exe，再到“战术推演”打开 Live 单局 JSONL 回放。
-   工作台会执行所选目录中的引擎代码，请确认来源。实时桥接和首领联算另需 Live 源码构建。
+4. 战术推演无需配置：直接前往“战术推演 → 打开 Live 回放”，选择 Live 单局 JSONL 回放。
+   工作台使用随包内置的 Arknights Live 引擎与模拟器，不再要求选择 exe、准备 Live 源码或打实时导出补丁。
+5. 如需实时跟随：在“模块管理 → Arknights Live”点击“启动内置程序”并确认其正在监听，
+   再到“战术推演 → 跟随实时局面”。离开页面或关闭数据会停止读取。实机监听与延迟仍待实测。
 
-本包不含三个上游程序、游戏数据或示例回放。程序未做 Windows 代码签名。
-请从仓库 Releases 下载，解压前可使用 PowerShell 的 Get-FileHash 核对 ZIP 的 SHA-256。
+本分支已内置修改后的 Arknights Live（GPL-3.0-or-later，见包内上游 LICENSE 与 WSYX-FORK-NOTICE.txt），
+仍不包含 StrongholdAssistant、ArkDPS 的程序二进制；这两个模块的历史文件可直接导入，程序入口需按需单独获取。
+不包含 AlphaArk 原始权重。程序未做 Windows 代码签名。
+可对 ZIP 使用 PowerShell 的 Get-FileHash 核对同目录的 SHA-256 文件。
 
 使用说明  https://github.com/wangjue18/wsyx/blob/main/docs/TACTICS.md
 上游工具  https://github.com/wangjue18/wsyx/blob/main/docs/UPSTREAMS.md

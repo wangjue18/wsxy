@@ -109,7 +109,7 @@ function poll() {
     rows=[{entry}];
     select(0).catch(err=>{if (fingerprint===key) clearFeed(err.message);});
   } catch (err) {
-    clearFeed(err.code==='ENOENT'?'等待 Live 源码版导出局面，请先配置实时桥接':err.message);
+    clearFeed(err.code==='ENOENT'?'等待内置 Arknights Live 导出局面，请先在「模块管理」启动内置程序':err.message);
   }
 }
 async function handle(msg) {

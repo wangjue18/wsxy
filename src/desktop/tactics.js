@@ -304,7 +304,7 @@ function reviewPanel(view,send) {
   if (view.bossReady) box.append(run,stop,
     el('p','按回放分组和实战血池联算 3 次，使用事后信息，仅供复盘。'),report);
   else if (view.round>=14 && !view.follow && !view.effect)
-    box.append(el('p','首领联算需要通过 WSYX_LIVE_ROOT 指定含评测脚本的 Live 源码构建。'));
+    box.append(el('p','首领联算使用随 WSYX 分发的内置 Live 评测脚本，仅限事后复盘。'));
   return {box,
     settled({review:r}) {
       if (r.kind==='assist') {
@@ -433,9 +433,9 @@ export function createTactics(api,message,getState=()=>({})) {
     choice.replaceChildren();
     body.replaceChildren(group('card start',
       el('h2','选择推演数据'),
-      el('p','先在模块管理选择可信的 arknights-live.exe。工作台会在独立进程中运行该目录的推演代码。'),
+      el('p','Arknights Live 已随 WSYX 内置，无需下载或选择 exe。推演在独立进程中运行包内固定版本的引擎代码。'),
       el('h3','用回放复盘'),el('p','打开 Live 保存的单局 JSONL，在时间轴选择战前阵容，或查看道具使用前的局面。'),
-      el('h3','跟随休整期'),el('p','需先在 Live v0.3.1 源码版启用本地导出器。配置见 docs/TACTICS.md。离开本页将停止跟随。')));
+      el('h3','跟随休整期'),el('p','请先在「模块管理 → Arknights Live」启动内置程序并确认正在监听。工作台会自动读取内置程序的本地只读导出；离开本页将停止跟随。')));
   }
   function close() {
     const wasActive=active;
