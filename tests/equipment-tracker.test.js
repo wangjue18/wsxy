@@ -28,9 +28,7 @@ test('equipment-granting operator traits are derived from version data, with ver
   }
   assert.match(byOperator['凯瑟琳'].reasons.join(' '), /获得一件维式重锤/);
   assert.equal(sources.some(x => x.operator === '承曦格雷伊' && x.items.includes('不退者之盾')), false);
-  assert.equal(byOperator['酒神'].items.length, catalog.filter(x => x.tier <= 6).length);
-  assert.equal(buildEquipmentSources(raw, 2, catalog).find(x => x.operator === '酒神').items
-    .every(name => catalog.find(x => x.name === name).tier <= 2), true);
+  assert.equal(Object.hasOwn(byOperator, '酒神'), false, '追踪装备暂时不考虑酒神');
   assert.equal(raw.chess && sources.some(x => x.operator === 'chess_char_2_14_b'), false);
 });
 
@@ -40,6 +38,7 @@ test('version-specific grants change with the data version', () => {
   const grey = oldSources.find(x => x.operator === '承曦格雷伊');
   assert.deepEqual(grey.items, ['精准狙击镜']);
   assert.ok(oldSources.some(x => x.operator === '乌有' && x.items.includes('盟约之币')));
+  assert.equal(oldSources.some(x => x.operator === '酒神'), false);
 });
 
 test('tracker alerts only for unsold matching equipment or an operator that can provide it', () => {
@@ -54,12 +53,12 @@ test('tracker alerts only for unsold matching equipment or an operator that can 
   ];
   const wanted = ['灵巧涡轮手套', '精准狙击镜', '不退者之盾'];
   const hits = trackedShopHits(wanted, shop, sources);
-  assert.equal(hits.length, 7);
+  assert.equal(hits.length, 4);
   assert.deepEqual(hits.filter(x=>x.shopName==='承曦格雷伊').map(x => [x.slot, x.equipment, x.via]).sort(), [
     [1, '灵巧涡轮手套', 'operator'], [1, '精准狙击镜', 'operator'],
   ].sort());
   assert.deepEqual(hits.filter(x=>x.via==='shelf').map(x => [x.slot, x.shopName]), [[2, '灵巧涡轮手套'], [4, '不退者之盾']]);
-  assert.equal(hits.filter(x=>x.shopName==='酒神').length, 3);
+  assert.equal(hits.filter(x=>x.shopName==='酒神').length, 0, '酒神暂时不作为追踪来源');
   assert.equal(trackedShopHits(wanted, [{ i:0, kind:'char', n:'承曦格雷伊', sold:true }], sources).length, 0);
   assert.equal(trackedShopHits(wanted, [{ i:2, kind:'item', n:'精准狙击镜', sold:true }], sources).length, 0);
   assert.equal(trackedShopHits(wanted, [{ i:3, kind:'item', n:'不退者之盾' }], sources).length, 1);

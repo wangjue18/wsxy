@@ -5,6 +5,11 @@ function plain(value) {
   return String(value || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 }
 
+// 追踪提醒先不接入酒神的随机装备池：他会在休整期随机获得当前等级以内
+// 的任意装备，作为来源展示会让告警范围过宽。仅排除来源，其他干员和
+// 货架装备的直接命中不受影响；以后需要恢复时从这里移除。
+const TRACKING_IGNORED_OPERATORS = new Set(['酒神']);
+
 export function buildEquipmentSources(raw, level, catalog) {
   if (!raw?.garrisons || !raw?.chess || !raw?.items) return [];
   const pool = (Array.isArray(catalog) ? catalog : Object.values(raw.items)
@@ -15,6 +20,7 @@ export function buildEquipmentSources(raw, level, catalog) {
   const byOperator = new Map();
   for (const chess of Object.values(raw.chess)) {
     if (!chess || chess.isGolden || chess.isHidden || !chess.visible) continue;
+    if (TRACKING_IGNORED_OPERATORS.has(chess.name)) continue;
     for (const garrisonId of chess.garrisonIds || []) {
       const desc = raw.garrisons[garrisonId]?.desc || '';
       if (!desc) continue;
