@@ -383,6 +383,7 @@ export class CovenantAttributor {
     this.battleGrantRouting.clear();
     this.battle339Fixed.clear();
     this.battleTemp.clear();
+    this.battle339ByUnit.clear();
     this.battle339Count = 0;
   }
 
@@ -744,17 +745,21 @@ export class CovenantAttributor {
     this.buildBattleGrantRouting();
   }
 
-  /** 本机先打完，协防同步可能没有本机盟约表。仅结束实时展示，保留结账计数。 */
+  /**
+   * 本机先打完，协防同步可能没有本机盟约表。停止接收新的实时层数并保留结账计数；
+   * battle339ByUnit 作为本场战斗的最终快照继续冻结到下一回合开始，供 waiting /
+   * assist / result 阶段展示本席最终叠层。新战斗 enterBattle 与复位时才清空。
+   */
   finishLiveUnits(): void {
     if (this.battleRound >= 14) this.battleTemp.clear();
     this.liveUnitsActive = false;
-    this.battle339ByUnit.clear();
   }
 
   private exitBattle(): void {
     this.inBattle = false;
     this.battleSettledInAssist = false;
     this.finishLiveUnits();
+    this.battle339ByUnit.clear();
     this.battleGrantRouting.clear();
     this.battle339Fixed.clear();
     this.battleTemp.clear();
@@ -2797,7 +2802,8 @@ export class CovenantAttributor {
     }
 
     return {
-      ...(this.inBattle && !this.battleSettledInAssist && this.liveUnitsActive ? {
+      // 本场结束后地图冻结在 waiting/assist/result，直到下一回合 exitBattle。
+      ...(this.inBattle && this.battle339ByUnit.size ? {
         liveBattleUnits: [...this.battle339ByUnit.values()].map(({ bonds, ...unit }) => ({
           ...unit,
           bonds: [...bonds].map(([id, stacks]) => {

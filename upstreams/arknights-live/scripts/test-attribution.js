@@ -60,8 +60,12 @@ for (const meta of records) {
     if (eng.current.phase === 'battle' && after?.length) {
       battlePeakLive.set(`${meta.tier}:${meta.name}#R${eng.current.round}`, after);
     }
-    if (before?.length && ['waiting', 'prep', 'assist', 'result'].includes(eng.current.phase)) {
-      assert.equal(after, undefined);
+    if (before?.length && ['waiting', 'assist', 'result'].includes(eng.current.phase)) {
+      assert.deepEqual(after, before, '本场结束后等待队友/协防/结算期间应保留最终实机叠层');
+      settledChecks++;
+    }
+    if (before?.length && eng.current.phase === 'prep') {
+      assert.equal(after, undefined, '进入下一回合休整后应清空上一场冻结叠层');
       settledChecks++;
     }
     if (f.dir !== 'c2s' || f.msg !== 339 || !after) continue;

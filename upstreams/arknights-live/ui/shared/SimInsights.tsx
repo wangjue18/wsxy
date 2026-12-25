@@ -67,13 +67,17 @@ export function CapBoostBadge({ boosts, assetsBase }: {
   );
 }
 
+const LIVE_LAYER_PHASES = new Set(['battle', 'waiting', 'assist', 'result']);
+
 export function LiveLayers({ state, result, studio = false, assetsBase }: {
   state: ViewState;
   result?: Result | null;
   studio?: boolean;
   assetsBase?: string;
 }) {
-  if (state.phase !== 'battle' || state.round < 1 || state.round > 13) return null;
+  // 本席战斗结束后会先进入 waiting 等队友，再进入 assist/result；最终战中叠层
+  // 由引擎冻结保留到下一回合，这里也必须继续显示，不能只认 battle。
+  if (!LIVE_LAYER_PHASES.has(state.phase) || state.round < 1 || state.round > 13) return null;
   const predicted = result?.isSelf && result.round === state.round ? result.unitLayerStats ?? [] : [];
   const live = new Map(state.covenantAttribution?.liveBattleUnits?.map(u => [u.uid, u]));
   const rows = predicted.map(({ uid, name, elite, cap, capBoosts, capDetail, trigger, warnText }) => {

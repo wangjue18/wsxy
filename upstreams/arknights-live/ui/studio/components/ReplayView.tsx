@@ -235,7 +235,8 @@ export function ReplayView(props: Props) {
   const sameTarget = sim && cachedSimResult && sim.seat === cachedSimResult.seat
     && sim.round === cachedSimResult.round && sim.isFutureWave === cachedSimResult.isFutureWave;
   const displaySimResult = sim?.result ?? (sim?.status === 'running' && sameTarget ? cachedSimResult : null);
-  const liveLayers = state?.phase === 'battle' && state.round >= 1 && state.round <= 13
+  const liveLayers = state != null && ['battle', 'waiting', 'assist', 'result'].includes(state.phase)
+    && state.round >= 1 && state.round <= 13
     && (selectedSeat == null || selectedSeat === state.mySeat)
     && (previewWaveRound == null || previewWaveRound === state.round);
   // 本回合真实战绩；掉血要到协防结束才落定，这里不取
