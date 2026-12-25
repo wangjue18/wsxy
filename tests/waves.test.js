@@ -10,7 +10,8 @@ test('future threats group rounds and check shop and equipment against current s
   assert.deepEqual(tips[0].rounds,[6,9]);
   assert.match(tips[0].choices[0],/承曦格雷伊.*第 3 格/);
   assert.match(tips[1].choices[0],/已装备于甲/);
-  assert.match(tips[2].choices[0],/不退者之盾/);
+  assert.match(tips[2].warnings.join(),/自动合成.*不能靠分给不同干员规避/);
+  assert.doesNotMatch(tips[2].choices.join(),/不退者之盾/,'已有力场时不能推荐再拿盾，否则会自动合成卫护系统');
   assert.deepEqual(prepareWaves({}).tips,[]);
 });
 test('future preview clears transient effects, refuses past, boss and missing waves',()=>{
@@ -31,7 +32,7 @@ test('a pending 鳍 vetoes the combined item across both boss rounds and warns a
   assert.match(fin.warnings.join(),/甲已带卫护系统/);
   assert.match(fin.warnings.join(),/圣聆初雪/);
   assert.match(fin.warnings.join(),/阻挡.*开盾/);
-  assert.match(fin.warnings.join(),/分人带/);
+  assert.match(fin.warnings.join(),/自动合成.*分给不同干员/);
   const now=prepareWaves({...entry,waves,round:15,inventory:[{name:'不退者卫护系统'}]});
   assert.match(now.tips[0].warnings.join(),/背包已有/);
 });
@@ -96,8 +97,22 @@ test('fin counters identify the conflicting item owner and only suggest a safe c
   const [first]=prepareWaves({...entry,waves,visible}).tips;
   assert.doesNotMatch(first.choices.join(),/角峰/);
   assert.match(first.warnings.join(),/甲已带力场/);
+  assert.match(first.warnings.join(),/分给其他干员也一样会合成/);
+  assert.doesNotMatch(first.choices.join(),/不退者之盾/,'已有力场时不给盾的获取建议');
   const [second]=prepareWaves({...entry,waves,visible:[...visible,{uid:8,name:'角峰',onBoard:false}]}).tips;
   assert.match(second.warnings.join(),/角峰 #7已带卫护系统/);
   assert.match(second.choices.join(),/角峰 #8.*备战席/);
   assert.doesNotMatch(second.choices.join(),/#7/);
+});
+
+test('auto-fused shield and field are never recommended as split carrying',()=>{
+  const waves=[{round:15,boss:'假想敌：鳍'}];
+  const withShield={round:8,visible:[{uid:1,name:'甲',gear:['不退者之盾']}],inventory:[],shop:[{i:2,n:'不退者力场',kind:'item'}],snapshot:{},waves};
+  const a=prepareWaves(withShield).tips[0];
+  assert.match(a.warnings.join(),/自动合成/);
+  assert.match(a.advice,/不能靠分人携带规避/);
+  assert.doesNotMatch(a.choices.join(),/不退者力场/);
+  const withFieldInBag={round:8,visible:[],inventory:[{name:'不退者力场'}],shop:[{i:2,n:'不退者之盾',kind:'item'}],snapshot:{},waves};
+  const b=prepareWaves(withFieldInBag).tips[0];
+  assert.doesNotMatch(b.choices.join(),/不退者之盾/,'背包已有力场时再买盾同样会自动合成');
 });

@@ -1,4 +1,4 @@
-import {bosses,types,encounters,fin,system} from './counters.js';
+import {bosses,types,encounters,fin,system,shield,field} from './counters.js';
 
 // Distinguish copies when an unsafe item is attached to just one of them.
 function unitLabel(entry,unit) {
@@ -8,11 +8,11 @@ function unitLabel(entry,unit) {
 
 // A later 鳍 changes what is safe to combine even while preparing for the first boss.
 function finWarnings(entry) {
-  const warnings=['诱导会打断阻挡，鳍可能开盾减伤并强化下次攻击。不退者之盾与不退者力场要分人带，避免合成不退者卫护系统。'];
+  const warnings=['诱导会打断阻挡，鳍可能开盾减伤并强化下次攻击。不退者之盾与不退者力场同时持有时会自动合成不退者卫护系统，不能靠分给不同干员规避；若不想触发诱导，打鳍前别凑齐两件，已有其中一件就别再拿另一件。'];
   const holders=item=>entry.visible.filter(u=>u.gear?.includes(item))
     .map(u=>unitLabel(entry,u)+(u.onBoard===false?'（备战席）':'')).join('、');
   const forceField=holders('不退者力场');
-  if (forceField) warnings.push(forceField+'已带力场，不要再给同一人装备不退者之盾。');
+  if (forceField) warnings.push(forceField+'已带力场，再获得不退者之盾会自动合成卫护系统；分给其他干员也一样会合成。');
   const carriers=holders(system);
   if (carriers) {
     warnings.push(carriers+'已带卫护系统。开技会诱导周围敌人，打鳍时换人或让诱导范围避开接敌点。');
@@ -30,11 +30,13 @@ function choicesFor(entry,ctx,avoidSystem,shopTargets) {
   const roster=new Map((ctx?.cards||[]).map(c=>[c.name,c]));
   const shop=entry.offerOpen ? [] : (entry.shop||[]).filter(s=>s && !s.sold && Number.isInteger(s.i) && s.i>=0);
   const recipes=new Map([[system,'盾与力场合成'],['天马之耀','天马之枪与天马之盔合成']]);
+  const owned=name=>entry.visible.some(u=>u.gear?.includes(name)) || entry.inventory.some(i=>i.name===name);
+  const companion=new Map([[shield,field],[field,shield]]);
   return (round,units=[],items=[],againstFin=false)=>{
     const choices=[];
     for (const name of [...items,...units]) {
       let label=name;
-      if (avoidSystem && name===system) continue;
+      if (avoidSystem && (name===system || (companion.has(name) && owned(companion.get(name))))) continue;
       const item=items.includes(name);
       const slot=shop.find(s=>s.n===name && (!s.kind || s.kind===(item?'item':'char')));
       let status;

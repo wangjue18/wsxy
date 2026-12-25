@@ -2,14 +2,14 @@
 // loadouts. A match is advice only, never a modifier to the battle simulation.
 export const fin='假想敌：鳍';
 export const system='不退者卫护系统';
-const shield='不退者之盾', field='不退者力场';
+export const shield='不退者之盾', field='不退者力场';
 const medics=['褐果','哈洛德','纯烬艾雅法拉'];
 const marksmen=['灰喉','空弦'];
 const rule=(title,advice,units=[],items=[],hidden='')=>({title,advice,units,items,hidden});
 
 export const bosses={
   [fin]:rule('稳住阻挡，预防神经损伤',
-    '主阻挡手单带免晕盾，让元素治疗覆盖接敌格，后方留人接替。可用高法抗前排承受法伤。',['角峰',...medics],[shield],
+    '免晕盾可给主阻挡手，但盾与力场会自动合成卫护系统，不能靠分人携带规避。打鳍时若不想合成，已有其中一件就别再拿另一件；让元素治疗覆盖接敌格，后方留人接替，可用高法抗前排承受法伤。',['角峰',...medics],[shield],
     '隐秘战的法术攻击会传导，治疗和输出尽量分散。'),
   '矩兽':rule('拦停后集中输出',
     '移动时减伤高。给前排加阻挡，后排远离践踏范围。击杀前先抬高全队血量。',
