@@ -77,6 +77,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('sim:run', req),
   simSetView: (req: { seat?: number | null; futureRound?: number | null; run?: boolean }) =>
     ipcRenderer.invoke('sim:view', req),
+  wsyxTacticsGet: () => ipcRenderer.invoke('wsyx:tactics:get'),
+  wsyxTacticsRun: () => ipcRenderer.invoke('wsyx:tactics:run'),
   simPreferences: () => ipcRenderer.invoke('sim:prefs:get'),
   setSimPreferences: (change: { enabled?: boolean; seeds?: number }) =>
     ipcRenderer.invoke('sim:prefs:set', change),

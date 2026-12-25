@@ -16,7 +16,7 @@ interface WidgetProps {
   tactics: WsyxTacticsState | null;
   assetsBase: string;
   onRerun: () => void;
-  onOpenDetail: () => void;
+  onOpenDetail?: () => void;
 }
 
 const PROFILE_NAMES: Record<string, string> = { quick: '快速', normal: '标准', deep: '深入' };

@@ -525,6 +525,12 @@ function routeSim(source: StudioSource, state: SimViewState): void {
 
 function broadcastReplay(force = false, preserveView = false, full = false): void {
   if (studioSource !== 'replay') return;
+  // Studio replay owns the same right-hand forecast card. While no live capture
+  // is active, export the replayed engine to the bundled WYX so its existing
+  // placement search produces recommendations for this historical round too.
+  // While live is running, WYX stays on the live seat and the replay panel
+  // simply shows only Live's own forecast until the user switches back.
+  if (!live) publishWysxEngine(replay.engine);
   const frame = replay.takeFrame(force, full, preserveView);
   if (!frame) {
     sendStudio('progress', replay.progress);
@@ -547,15 +553,19 @@ function sendLiveStatus(force = false): void {
   lastLiveSummary = signature;
 }
 
+function publishWysxEngine(engine: LiveEngine | null): void {
+  if (process.env.WSYX_EXPORT === '1' && process.env.WSYX_EXPORT_MODULE) {
+    try { require(process.env.WSYX_EXPORT_MODULE).publish(engine); }
+    catch { process.env.WSYX_EXPORT = '0'; console.warn('WSYX exporter unavailable'); }
+  }
+}
+
 function broadcastLive(force = false, full = false): void {
   const { engine } = liveStream;
   liveStream.settle();
   // WSYX embedded integration: opt-in read-only preparation export for the bundled workbench.
   // Only the WSYX launcher sets both variables; a normal launch never loads external code.
-  if (process.env.WSYX_EXPORT === '1' && process.env.WSYX_EXPORT_MODULE) {
-    try { require(process.env.WSYX_EXPORT_MODULE).publish(live ? engine : null); }
-    catch { process.env.WSYX_EXPORT = '0'; console.warn('WSYX exporter unavailable'); }
-  }
+  publishWysxEngine(live ? engine : null);
   const state = engine.snapshot();
   if (live || studioSource === 'live') {
     overlayController?.updateFrame({ state, listening: live !== null, live: liveStatus });

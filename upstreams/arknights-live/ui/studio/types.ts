@@ -226,6 +226,8 @@ export interface StudioBridgeApi {
     futureRound?: number | null;
     run?: boolean;
   }) => Promise<SimViewState | null>;
+  wsyxTacticsGet?: () => Promise<import('@shared/wsyx-tactics').WsyxTacticsState | null>;
+  wsyxTacticsRun?: () => Promise<boolean>;
   simPreferences: () => Promise<SimPreferences | null>;
   setSimPreferences: (change: Partial<SimPreferences>) => Promise<SimPreferences | null>;
   onSimState: (cb: (state: SimViewState) => void) => () => void;

@@ -17,6 +17,7 @@ import type {
   TerrainBundle,
 } from './types';
 import type { RoundMark, Step } from '../../src/engine/engine';
+import type { WsyxTacticsState } from '@shared/wsyx-tactics';
 import type { SimPreferences } from '../../src/main/sim-service';
 import type { VideoPreferences } from '../../src/live/video-prefs';
 import {
@@ -115,6 +116,7 @@ export function StudioApp() {
   const [live, setLive] = useState<LiveStatus | null>(null);
 
   const [sim, setSim] = useState<SimViewState | null>(null);
+  const [wsyxTactics, setWsyxTactics] = useState<WsyxTacticsState | null>(null);
   const [simPrefs, setSimPrefs] = useState<SimPreferences | null>(null);
   const [videoPrefs, setVideoPrefs] = useState<VideoPreferences | null>(null);
   const [overlayStatus, setOverlayStatus] = useState<OverlayRuntimeStatus | null>(null);
@@ -299,6 +301,27 @@ export function StudioApp() {
       alive = false;
     };
   }, [api, state?.mapId, mapStage]);
+
+  // 回放时 Live 会把当前回放引擎导出给 WYSX；WYSX 仍用同一个摆位搜索，
+  // 通过现有只读 overlay-tactics.json 返回推荐。这里只做轮询，不复制算法。
+  useEffect(() => {
+    if (mode !== 'replay' || viewSource !== 'replay' || !api?.wsyxTacticsGet) {
+      setWsyxTactics(null);
+      return;
+    }
+    let alive = true;
+    const pull = () => {
+      void api.wsyxTacticsGet!().then((next) => {
+        if (alive) setWsyxTactics(next ?? null);
+      }).catch(() => {});
+    };
+    pull();
+    const timer = window.setInterval(pull, 500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [api, mode, viewSource, activeRecordFile]);
 
   // 回放模式下空格播放/暂停
   useEffect(() => {
@@ -605,6 +628,7 @@ export function StudioApp() {
                 marks={marks}
                 listening={listening}
                 sim={sim}
+                wsyxTactics={wsyxTactics}
                 terrainBundle={terrainBundle}
                 routeData={routeData}
                 devMode={effectiveDevMode}
@@ -625,6 +649,7 @@ export function StudioApp() {
                 onSeekAt={(abs) => void api?.seekAt(abs)}
                 onSimRun={(req) => void api?.simRun(req)}
                 onSimSetView={(req) => void api?.simSetView(req)}
+                onWsyxRun={() => void api?.wsyxTacticsRun?.()}
               />
             )
           }
