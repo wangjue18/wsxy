@@ -1,0 +1,62 @@
+import {app,BrowserWindow,dialog,ipcMain} from 'electron';
+import {fileURLToPath} from 'node:url';
+import {dirname,join,basename,extname} from 'node:path';
+import {stat,readFile} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {registry} from '../plugins/index.js';
+import {Store} from '../core/store.js';
+
+const root=dirname(fileURLToPath(import.meta.url));
+let win,store;
+const MAX_BYTES=64*1024*1024;
+function handler(channel,fn){
+  ipcMain.handle(channel,async(event,...args)=>{
+    if(event.sender!==win?.webContents || event.senderFrame!==win.webContents.mainFrame) throw Error('Invalid sender');
+    return fn(...args);
+  });
+}
+app.whenReady().then(()=>{
+  store=new Store(join(app.getPath('userData'),'workspace'));
+  win=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:540,
+    title:'WSYX · 作战工作台',backgroundColor:'#101722',
+    webPreferences:{preload:join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.webContents.on('will-navigate',e=>e.preventDefault());
+  handler('state',async()=>({plugins:registry.list(),...await store.read()}));
+  handler('choose-exe',async id=>{
+    const p=registry.get(id);
+    if(process.platform!=='win32') throw Error('此模块的上游发行版需要 Windows');
+    const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});
+    if(chosen.canceled) return false;
+    const path=chosen.filePaths[0];
+    if(basename(path).toLowerCase()!==p.exe.toLowerCase()||!(await stat(path)).isFile()) throw Error('请选择 '+p.exe);
+    await store.setPath(id,path); return true;
+  });
+  handler('launch',async id=>{
+    const p=registry.get(id);
+    const path=(await store.read()).paths[id];
+    if(process.platform!=='win32'||!path||basename(path).toLowerCase()!==p.exe.toLowerCase()||!(await stat(path)).isFile()) throw Error('未配置有效的 Windows 上游程序');
+    // Explicit user click only. No automatic injection, capture, downloads or privilege elevation.
+    await new Promise((resolve,reject)=>{
+      const child=spawn(path,[],{cwd:dirname(path),shell:false,detached:true,stdio:'ignore',windowsHide:false});
+      child.once('error',reject);child.once('spawn',()=>{child.unref();resolve();});
+    });
+    return '已提交启动请求；连接与运行状态请在上游程序中确认。';
+  });
+  handler('import',async id=>{
+    const p=registry.get(id);
+    const chosen=await dialog.showOpenDialog(win,{properties:['openFile','multiSelections'],filters:[{name:'历史文件',extensions:p.extensions}]});
+    if(chosen.canceled) return null;
+    const all=[];
+    for(const path of chosen.filePaths){
+      const info=await stat(path);
+      if(!info.isFile()||info.size>MAX_BYTES||!p.extensions.includes(extname(path).slice(1).toLowerCase())) throw Error('文件类型不符或超过 64 MB');
+      all.push(...registry.import(id,await readFile(path,'utf8'),basename(path)));
+    }
+    return store.add(all);
+  });
+  handler('group',(ids,label)=>store.group(ids,label));
+  handler('ungroup',id=>store.ungroup(id));
+  win.loadFile(join(root,'index.html'));
+});
+app.on('window-all-closed',()=>app.quit());
