@@ -20,7 +20,7 @@ function capture(engine) {
   const snapshot = sim ? { ...sim, actualBattle:null } : null;
   const stock = engine.getPlayerLoadouts(seat).map(({ chessId, charId, charType, bondList }) =>
     ({ chessId, charId, charType, bondList }));
-  const visible = [...s.board, ...s.bench].map(u => ({ uid:u.id, name:u.n, code:u.c, gear:u.eqn?.slice()||[] }));
+  const visible = [...s.board, ...s.bench].map((u,i) => ({ uid:u.id, name:u.n, code:u.c, onBoard:i<s.board.length, gear:u.eqn?.slice()||[] }));
   const { shop, term, gold, round, gameVersion, modeId, mapId } = s;
   return {
     schema:'wsyx.tactics/1', round, seat, gameVersion, modeId, mapId, term, gold,

@@ -20,3 +20,25 @@ test('future preview clears transient effects, refuses past, boss and missing wa
   assert.deepEqual(entry.snapshot.cmdUses,[1]);
   for(const r of [2,7,14,15]) assert.throws(()=>battleSnapshot(entry,r));
 });
+
+test('a pending 鳍 vetoes the combined item across both boss rounds and warns about induction',()=>{
+  const waves=[{round:14,boss:'假想敌：胄'},{round:15,boss:'假想敌：鳍'}];
+  const visible=[{name:'甲',gear:['不退者卫护系统']},{name:'圣聆初雪'}];
+  const {tips}=prepareWaves({...entry,visible,waves});
+  assert.ok(tips.every(t=>!t.choices.join().includes('卫护系统')));
+  const fin=tips[1];
+  assert.match(fin.choices[0],/不退者之盾/);
+  assert.match(fin.warnings.join(),/甲已带卫护系统/);
+  assert.match(fin.warnings.join(),/圣聆初雪/);
+  assert.match(fin.warnings.join(),/阻挡.*开盾/);
+  assert.match(fin.warnings.join(),/分人带/);
+  const now=prepareWaves({...entry,waves,round:15,inventory:[{name:'不退者卫护系统'}]});
+  assert.match(now.tips[0].warnings.join(),/背包已有/);
+});
+
+test('a past 鳍 no longer restricts 胄 and a future one also affects 矩兽',()=>{
+  const {tips}=prepareWaves({...entry,round:15,waves:[{round:14,boss:'假想敌：鳍'},{round:15,boss:'假想敌：胄'}]});
+  assert.equal(tips.length,1);
+  assert.match(tips[0].choices.join(),/卫护系统/);
+  assert.doesNotMatch(prepareWaves(entry).tips.flatMap(t=>t.choices).join(),/卫护系统/);
+});

@@ -339,7 +339,7 @@ function wavePanel(view) {
   }
   if (view.waves.length<15) details.append(el('p','未收到完整开局计划，仅展示已知波次。'));
   for (const tip of view.tips) box.append(el('strong',tip.rounds.map(r=>'R'+r).join(' / ')+'　'+tip.reason),
-    el('p',tip.choices.join('、')));
+    el('p',tip.choices.join('、')),...tip.warnings.map(w=>el('p',w,'tip')));
   box.append(details);
   return box;
 }

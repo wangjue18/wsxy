@@ -7,6 +7,8 @@ export function checkEntry(e) {
       !list(e.visible,80) || !list(e.stock,512) || !list(e.shop,24) || !list(e.inventory,80) ||
       !list(e.teammates,3) || !list(e.options,20) || !list(e.commandChoices,20)) throw Error('局面格式或数据版本不受支持');
   const label=v=>typeof v==='string' && v.length<=160;
+  if (e.visible.some(u=>!u || (u.gear!==undefined && (!list(u.gear,24) || !u.gear.every(label))) ||
+      (u.onBoard!==undefined && typeof u.onBoard!=='boolean'))) throw Error('干员装备或位置格式错误');
   if (e.waves!==undefined && (!list(e.waves,15) || new Set(e.waves.map(w=>w?.round)).size!==e.waves.length ||
       e.waves.some(w=>!w || !Number.isInteger(w.round) || w.round<1 || w.round>15 ||
         ![w.type,w.label,w.boss].every(label) || !list(w.actions,160) || !list(w.enemies,160) ||
