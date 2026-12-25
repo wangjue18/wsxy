@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { recommend, verifyLayouts } from './placement.js';
 import { loadGeometry, waveLanes } from './live-routes.js';
+import { placeRoster, validBench, rosterBonds } from './roster.js';
 import { createTacticalScore } from './tactical-score.js';
 import { loadRoundLayerSupport, createRoundLayerEvaluator } from './round-layers.js';
 
@@ -74,7 +75,7 @@ export async function loadRuntime(paths, version) {
   let pool;
   return {
     version, raw, ctx, spec, board, charNames, geometry,
-    roundLayerSupport,
+    roundLayerSupport, handSize:constants.GEO.HAND_SIZE,
     phase:constants.PHASE, openDraft:commands.openSkillChangeDraft,
     get pool() {
       return pool ??= new mods.SimulationPool({data:raw,size:Math.max(1,Math.min(4,availableParallelism()-1)),timeoutMs:45000});
@@ -159,12 +160,22 @@ function build(runtime,snapshot) {
   return result;
 }
 
-function battleEvaluator(runtime,snapshot,original,base) {
+function battleEvaluator(runtime,snapshot,original,base,roster) {
   return async (board,seeds,abort) => {
-    const candidate = board === original ? snapshot : {
-      ...snapshot, board:board.map((p,i)=>({...snapshot.board[i],x:p.x,y:p.y,dir:p.dir}))
-    };
+    const candidate = board === original ? snapshot : placeRoster(snapshot,board);
+    let bonds;
+    if (candidate.bench !== snapshot.bench) {
+      roster ??= rosterBonds(runtime,runtime.spec.getGameData(runtime.ctx,snapshot.modeId).gd,snapshot);
+      bonds = roster.compute(candidate);
+      candidate.bonds = Object.entries(bonds).map(([id,state])=>({id,...state}));
+    }
     const current = board === original ? base : build(runtime,candidate);
+    if (bonds) {
+      const player = current.spec.players[0];
+      assert(player.bench?.length===candidate.bench.length,'换人后备战区无法完整还原');
+      // In particular, the deputy tier depends on elite variants, not count alone.
+      player.bonds = bonds;
+    }
     // Battle results contain IN_BATTLE layer gains only. Add the real content handlers for
     // <休整期结束时>/<战斗结束时>/<回合开始时>/<进入休整期时> so the stacking objective
     // counts the whole round, not just the fight.
@@ -234,36 +245,68 @@ export function explainLeaks(score, raw) {
   return { kind, summary, details, topLeaked: top.slice(0, 5), timeoutRate };
 }
 
-export async function analyze(runtime, snapshot, {profile, locked=[], signal, progress}={}) {
+export async function analyze(runtime, snapshot, {profile, locked=[], allowBench=true, signal, progress}={}) {
   const base = build(runtime,snapshot);
   const { board:rules,raw } = runtime;
   const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
     deviceOverrides:base.spec.players[0].deviceOverrides, tileOverrides:base.spec.players[0].tileOverrides
   });
   const offset = rules.BOARD_ROWS_ABOVE_BOSS;
-  const legal = new Map(), pins = new Set(locked), loadouts = [];
-  for (const unit of snapshot.board) {
-    const loaded = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts);
+  const legal = new Map(), pins = new Set(locked), loadouts = new Map();
+  const assumptions = [...base.assumptions];
+  function register(unit) {
+    const loaded = runtime.spec.buildUnitLoadoutFields(unit,raw,runtime.ctx.ds,snapshot.hasLoadouts);
     const body = loaded?.def?.raw;
-    assert(body?.position,'无法确认干员的部署类型');
-    loadouts.push({uid:unit.uid,...loaded});
-    const positions = rules.legalTiles(map, rules.positionClass(body));
+    if (!body?.position) return false;
+    loadouts.set(unit.uid,{uid:unit.uid,...loaded});
+    const positions = rules.legalTiles(map,rules.positionClass(body));
     legal.set(unit.uid,positions.map(([r,c])=>({x:r-offset,y:c})));
     if (unit.locked) pins.add(unit.uid);
+    return true;
   }
+  for (const unit of snapshot.board) assert(register(unit),'无法确认干员的部署类型');
   const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
-  const evaluate = battleEvaluator(runtime,snapshot,compact,base);
   const routes = waveLanes(base.spec,runtime.ctx.ds,runtime.geometry);
-  const tacticalScore = routes && createTacticalScore({...routes,offset,map,loadouts,raw,
-    geometry:runtime.geometry,player:base.spec.players[0]});
+  const geometry = {...routes,offset,map,raw,geometry:runtime.geometry};
+  const tacticalScore = routes && createTacticalScore({...geometry,loadouts:[...loadouts.values()],
+    player:base.spec.players[0]});
+  let bench = [], roster, scoreRoster;
+  if (allowBench && snapshot.bench?.length) {
+    if (validBench(snapshot,runtime.handSize,raw) && snapshot.bench.every(register)) {
+      bench = snapshot.bench.map(({uid,name,slot})=>({uid,name,slot})).sort((a,b)=>a.slot-b.slot);
+      roster = rosterBonds(runtime,base.gd,snapshot);
+      const units = [...snapshot.board,...snapshot.bench];
+      const members = new Map(units.map(({uid})=>[uid,roster.members(uid)]));
+      if (routes) scoreRoster = layout=>{
+        const bonds = roster.compute(placeRoster(snapshot,layout));
+        const team = layout.map(({uid})=>{
+          const loaded = loadouts.get(uid);
+          return {...loaded,fields:{...loaded.fields,bondList:members.get(uid)}};
+        });
+        return createTacticalScore({...geometry,loadouts:team,player:{units,bonds},compareRosters:true});
+      };
+    } else assumptions.push('备战区格位或干员数据不完整，本次仅调整场上干员');
+  }
+  const evaluate = battleEvaluator(runtime,snapshot,compact,base,roster);
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
-    evaluate,tacticalScore,profile,signal,progress});
+    bench,full:bench.length===runtime.handSize,scoreRoster,evaluate,tacticalScore,profile,signal,progress});
   for (const score of result.scores || []) {
     const diagnosis = explainLeaks(score, raw);
     if (diagnosis) score.diagnosis = diagnosis;
   }
-  const assumptions = [...base.assumptions];
-  if (!routes) assumptions.push('路线信息不足，本次仅使用局部搜索');
+  if (result.benchEvaluated) {
+    const before = roster.compute(snapshot);
+    if (snapshot.bonds.some(b=>before[b.id] && (b.count!==before[b.id].count || b.active!==before[b.id].active))) {
+      assumptions.push('按现有干员和装备重算的盟约与快照不符，换人方案可能遗漏临时加成');
+    }
+    for (const score of result.scores) {
+      if (!score.swaps) continue;
+      const after = roster.compute(placeRoster(snapshot,score.board));
+      score.bondChanges = Object.keys(before).filter(id=>before[id].tier!==after[id].tier)
+        .map(id=>({id,from:before[id].tier,to:after[id].tier}));
+    }
+  }
+  if (!routes) assumptions.push('路线信息不足，本次跳过战术评分和退火搜索');
   return { ...result, assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,
     tiles:[...map].map(([key,type])=>{const [row,y]=key.split(',').map(Number); return {x:row-offset,y,type};}) };
 }

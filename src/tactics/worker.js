@@ -14,7 +14,7 @@ import { profiles } from './placement.js';
 import { buildEquipmentSources } from './equipment-tracker.js';
 
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
-let profile='quick', revision=0, selected=0, locks=[];
+let profile='quick', allowBench=true, revision=0, selected=0, locks=[];
 const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
 const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
@@ -44,7 +44,7 @@ async function simulate(target) {
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
     simulated={...battleSnapshot(current.entry,target),support:current.support};
-    const result=await analyze(runtime,simulated,{profile,locked:locks,signal,progress});
+    const result=await analyze(runtime,simulated,{profile,allowBench,locked:locks,signal,progress});
     if (!signal.aborted) {result.targetRound=simulated.round;lastSearch=result;send('result',{result});}
   } catch (err) {
     if (!signal.aborted) send('failure',{message:err.message});
@@ -87,7 +87,8 @@ async function select(index) {
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
   send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),
-    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,locked:[...locks],board,summons,pinned,inventory,
+    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,
+    allowBench,benchSize:entry.snapshot?.bench?.length || 0,locked:[...locks],board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();
@@ -173,6 +174,7 @@ async function handle(msg) {
   if (msg.type==='cancel') { cancel(); send('stopped'); }
   if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
     profile=msg.profile;
+    if (typeof msg.allowBench==='boolean') allowBench=msg.allowBench;
     const ids=new Set(current.entry.snapshot?.board.map(u=>u.uid));
     locks=msg.locked.filter(uid=>ids.has(uid));
     return simulate(msg.target);

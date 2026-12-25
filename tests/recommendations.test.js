@@ -53,11 +53,15 @@ test('cancelled or incomplete verification yields no partial results',async()=>{
 test('worker accepts bounded re-ranking parameters only and owns all simulated boards',()=>{
   const session=new Session(()=>{}),sent=[];
   session.child={connected:true,send:m=>sent.push(m)};
+  assert.throws(()=>session.command('run',{profile:'quick',allowBench:'yes'}));
   assert.throws(()=>session.command('verify',{bond:'x'.repeat(121),cap:'guard'}));
   assert.throws(()=>session.command('verify',{bond:'A',cap:'unknown'}));
   session.command('verify',{bond:'A',cap:'guard',revision:3,board:['forged']});
   assert.equal(sent[0].bond,'A');assert.equal(sent[0].cap,'guard');
   assert.ok(!Object.hasOwn(sent[0],'board'));
+  session.command('run',{profile:'quick',allowBench:false,bench:[{uid:99}]});
+  assert.equal(sent[1].allowBench,false);
+  assert.ok(!Object.hasOwn(sent[1],'bench'));
 });
 
 test('limit worst leaks alone or alongside mean and recheck on fresh runs',async()=>{

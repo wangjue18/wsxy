@@ -6,6 +6,7 @@ export interface WsyxTacticsUnit {
   x: number;
   y: number;
   dir: number;
+  fromSlot?: number;
   charId?: string;
 }
 
@@ -15,6 +16,7 @@ export interface WsyxTacticsScore {
   clear: number;
   layers: number;
   changes: number;
+  bondChanges?: Array<{ id: string; from: number; to: number }>;
   byBond: Record<string, number>;
   byUnit?: Record<string, Record<string, number>>;
   byStage?: Record<string, Record<string, number>>;
@@ -38,6 +40,7 @@ export interface WsyxTacticsResult {
   mapName: string;
   count: number;
   evaluated: number;
+  benchEvaluated?: number;
   search?: { scored: number; submitted: number };
   seeds: number;
   targetRound: number | null;
@@ -100,6 +103,7 @@ export interface WsyxStateIdentity {
   round: number;
   mySeat: number | null;
   viewingSeat?: number | null;
+  bench?: Array<{ id: number; slot: number }>;
   board: Array<{ id: number; x: number; y: number; dn: number }>;
 }
 
@@ -115,5 +119,8 @@ export function overlayBoardSignature(board: WsyxStateIdentity['board']): string
 export function matchesWsyxState(payload: WsyxTacticsState, state: WsyxStateIdentity): boolean {
   const target = state.viewingSeat != null && state.viewingSeat !== state.mySeat ? state.viewingSeat : state.mySeat;
   if (!payload.follow || payload.round !== state.round || payload.seat !== target) return false;
-  return typeof payload.boardSignature === 'string' && payload.boardSignature === overlayBoardSignature(state.board);
+  if (payload.boardSignature !== overlayBoardSignature(state.board)) return false;
+  // A sale, merge or bench rearrangement can invalidate a swap without moving a board piece.
+  return payload.result?.plans.every(plan => plan.board.every(unit => unit.fromSlot == null ||
+    state.bench?.some(u => u.id === unit.uid && u.slot === unit.fromSlot))) ?? true;
 }

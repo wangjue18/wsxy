@@ -55,7 +55,11 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       }
       const selected=rounds.find(row=>row.entry.round===(mode==='single'?3:8));
       const snap=checkEntry(selected.entry).snapshot;
+      const original=structuredClone(snap);
       const r=await analyze(rt,snap,{profile:'quick'});
+      assert.deepEqual(snap,original);
+      assert.equal(r.benchEvaluated,r.scores.filter(s=>s.swaps).length);
+      if (!snap.bench.length) assert.equal(r.benchEvaluated,0);
       assert.equal(r.evaluated,12); assert.equal(r.seeds,2);
       assert.equal(r.search.iterations,1800);
       assert.ok(r.search.scored>r.evaluated && r.search.submitted>=1 && r.search.submitted<=3);
@@ -99,6 +103,33 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
         const fights=await simulateBoss(paths,file,recordId("arknights-live",readFileSync(file,"utf8")));
         assert.deepEqual(fights.map(f=>f.round),[14,15]);
         assert.ok(fights.every(f=>f.real>0 && f.players.length>0));
+        assert.ok(r.benchEvaluated>0 && r.benchEvaluated<r.evaluated);
+        const fixed=await analyze(rt,snap,{allowBench:false});
+        assert.equal(fixed.benchEvaluated,0);
+        assert.deepEqual(fixed.baseline,r.baseline);
+        assert.ok(fixed.scores.every(s=>s.board.every((u,i)=>u.uid===snap.board[i].uid)));
+        // The fixture has two 风丸. Bringing W in for one keeps the other,
+        // activates 迅捷 and preserves the existing balance of 15 layers.
+        const switched=r.scores.find(s=>s.board.some((u,i)=>u.uid===164 && snap.board[i].uid===188));
+        assert.ok(switched);
+        assert.deepEqual(switched.bondChanges,[{id:'swiftShip',from:0,to:1}]);
+        assert.equal(switched.board.find(u=>u.uid===164).fromSlot,5);
+        let submitted=0;
+        const capture={...rt,pool:{submit(type,input){
+          const player=input.spec.players[0];
+          assert.ok(player.units.some(u=>u.uid===164 && u.kind==='chess'));
+          assert.ok(player.units.some(u=>u.uid===190));
+          assert.ok(!player.units.some(u=>u.uid===188));
+          assert.equal(player.bench.find(u=>u.uid===188).idx,5);
+          assert.ok(!player.bench.some(u=>u.uid===164));
+          assert.deepEqual(player.bonds.swiftShip,{active:true,count:2,tier:1,layers:15});
+          submitted++;
+          return rt.pool.submit(type,input);
+        }}};
+        const checked=await verify(capture,snap,{scores:[switched]},{});
+        assert.equal(submitted,6);
+        assert.ok(Number.isFinite(checked.results.guard.layers));
+        assert.deepEqual(snap,original);
         const review=await verify(rt,snap,r,{bond:'',cap:'any'});
         assert.equal(review.seeds,6);
         assert.ok(Number.isFinite(review.results.baseline.layers));

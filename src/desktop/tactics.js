@@ -25,7 +25,7 @@ const pct=x=>num(x*100)+'%';
 const delta=x=>(x>0?'+':'')+num(x);
 const cell=p=>p.x+','+p.y;
 const position=p=>'('+cell(p)+') 朝'+'上右下左'[p.dir];
-const changed=(p,q)=>p.x!==q.x || p.y!==q.y || p.dir!==q.dir;
+const changed=(p,q)=>!q || p.uid!==q.uid || p.x!==q.x || p.y!==q.y || p.dir!==q.dir;
 function boardView(board,summons,tiles,base) {
   const grid=group('field');
   grid.setAttribute('aria-label','上方为 x=5，左侧为 y=2');
@@ -54,7 +54,7 @@ function metrics(score) {
 const STAGE_NAMES=[['battle','战斗'],['prepEnd','休整期结束'],['battleEnd','战斗结束'],['roundStart','回合开始'],['nextPrep','进入休整期'],['other','其他']];
 function layerBreakdown(score,view) {
   const units=Object.entries(score.byUnit||{}).map(([uid,bonds])=>({
-    uid:Number(uid),name:score.board.find(u=>String(u.uid)===uid)?.name||('#'+uid),
+    uid:Number(uid),name:score.board.find(u=>String(u.uid)===uid)?.name||view.ctx.units.find(u=>String(u.uid)===uid)?.name||('#'+uid),
     total:Object.values(bonds).reduce((a,n)=>a+n,0),bonds:Object.entries(bonds).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1])
   })).filter(u=>u.total>0).sort((a,b)=>b.total-a.total||a.uid-b.uid);
   const stages=STAGE_NAMES.map(([id,label])=>[label,Object.values(score.byStage?.[id]||{}).reduce((a,n)=>a+n,0)]).filter(([,n])=>n>0);
@@ -92,12 +92,17 @@ function resultPanel(label,score,result,view,style) {
     panel.append(el('p',label+' 平均新增 '+num(targetGain(score,result.bond))+' 层，较原位 '+
       delta(targetGain(score,result.bond)-targetGain(result.baseline,result.bond))+' 层','target-text'));
   }
-  const changes=score.board.filter((p,i)=>changed(p,base[i]));
-  if (!changes.length) panel.append(el('p','保持原摆位'));
-  for (const p of changes) {
-    const old=base.find(u=>u.uid===p.uid);
-    panel.append(el('div',p.name+' #'+p.uid+'　'+position(old)+' → '+position(p),'move'));
+  const moves=[],swaps=[];
+  for (const [i,p] of score.board.entries()) {
+    const old=base[i];
+    if (p.uid!==old.uid) {
+      swaps.push('备战第 '+(p.fromSlot+1)+' 格 '+p.name+' #'+p.uid+' 换下 '+old.name+' #'+old.uid+'，部署至 '+position(p));
+    } else if (changed(p,old)) moves.push(p.name+' #'+p.uid+'　'+position(old)+' → '+position(p));
   }
+  if (!swaps.length && !moves.length) panel.append(el('p','保持原摆位'));
+  for (const text of [...swaps,...moves]) panel.append(el('div',text,'move'));
+  if (score.bondChanges?.length) panel.append(el('p','换人后盟约档位　'+score.bondChanges.map(({id,from,to})=>
+    (view.ctx.bondNames[id]||id)+' '+from+' → '+to).join('　'),'tip'));
   const bonds=Object.entries(score.byBond).filter(([,gain])=>gain>0)
     .map(([id,gain])=>(view.ctx.bondNames[id]||id)+' +'+num(gain));
   panel.append(el('p',bonds.join('　') || '本次未测得盟约新增层数','bonds'));
@@ -110,11 +115,12 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (result.benchEvaluated) box.append(el('p','其中 '+result.benchEvaluated+' 套包含备战区换人，装备随干员保留，按换人后的盟约推演。'));
   if (result.search?.submitted) box.append(el('p','模拟退火快速评分 '+result.search.scored+
     ' 套不同摆位，其中 '+result.search.submitted+' 套进入 Live 推演。三项目标只按推演结果排名。','tip'));
   if (view.support.length) box.append(el('p','协防情景 · 假设队友能接住此前各轮为本席接住的数量，逐场估算剩余。原位平均剩余 '+
     num(baseline.remaining)+' 只。样本 '+view.support.map(x=>'R'+x.round+' 接住 '+x.caught+'/'+x.leaks).join('、')+'。不计入排名。'));
-  if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 沿用当前阵容，不含未来养成、悬赏及临时增援。','tip'));
+  if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 仅使用当前持有的干员，不含未来养成、悬赏及临时增援。','tip'));
   if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
@@ -508,8 +514,14 @@ export function createTactics(api,message,getState=()=>({})) {
     const locks=new Set();
     const choose=select('推演档位',Object.entries(profiles).map(([key,p])=>[key,
       ({quick:'快速',normal:'标准',deep:'深入'})[key]+' · '+p.boards+' 套 × '+p.seeds+' 次']),view.profile,()=>start());
+    const benchLabel=el('label'), allowBench=el('input');
+    allowBench.type='checkbox';
+    allowBench.checked=view.allowBench!==false;
+    allowBench.onchange=start;
+    benchLabel.append(allowBench,' 允许备战区换人（'+view.benchSize+' 人）');
+    benchLabel.title='快速最多换 1 人，标准 2 人，深入 3 人。锁定的干员不会被换下。';
     const lockList=el('details',undefined,'pins');
-    lockList.append(el('summary','锁定干员位置与朝向'));
+    lockList.append(el('summary','锁定上场干员、位置与朝向'));
     const pins=group('pin-row');
     for (const u of board) {
       const label=el('label'), cb=el('input');
@@ -525,8 +537,8 @@ export function createTactics(api,message,getState=()=>({})) {
     const target=select('预演波次',[[String(round),'本轮 R'+round],...view.waves
       .filter(w=>w.round>round && w.round<=13 && !w.boss && w.actions.length)
       .map(w=>[String(w.round),'预演 R'+w.round+' '+w.label])],round,()=>start());
-    function start(){send('run',{target:Number(target.value),locked:[...locks],profile:choose.value});}
-    control.append(target,choose,run,cancel);
+    function start(){send('run',{target:Number(target.value),locked:[...locks],allowBench:allowBench.checked,profile:choose.value});}
+    control.append(target,choose,benchLabel,run,cancel);
     pane.append(control,lockList,status,output);
     if (view.effect) {
       run.textContent='开始推演';

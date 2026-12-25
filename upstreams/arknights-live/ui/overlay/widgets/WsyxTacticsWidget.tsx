@@ -92,8 +92,13 @@ function StatusBody({ info }: { info: WaitingInfo }) {
 
 function changesFor(plan: WsyxTacticsPlan, original: WsyxTacticsScore): string[] {
   const before = new Map<number, WsyxTacticsUnit>(original.board.map((u) => [u.uid, u]));
-  const out: string[] = [];
-  for (const u of plan.board) {
+  const swaps: string[] = [], out: string[] = [];
+  for (const [i, u] of plan.board.entries()) {
+    if (u.fromSlot != null) {
+      const replaced = original.board[i];
+      swaps.push(`备战${u.fromSlot + 1}格 ${u.name} #${u.uid} 换下 ${replaced.name} #${replaced.uid} → (${u.x},${u.y}) 朝${DIRECTION_NAMES[u.dir] || '?'}`);
+      continue;
+    }
     const old = before.get(u.uid);
     if (!old) continue;
     const moved = u.x !== old.x || u.y !== old.y;
@@ -104,7 +109,7 @@ function changesFor(plan: WsyxTacticsPlan, original: WsyxTacticsScore): string[]
     else if (moved) out.push(`${name} (${old.x},${old.y})→(${u.x},${u.y})`);
     else out.push(`${name} (${u.x},${u.y}) 朝${DIRECTION_NAMES[old.dir] || '?'}→${DIRECTION_NAMES[u.dir] || '?'}`);
   }
-  return out;
+  return [...swaps, ...out];
 }
 
 type UnitDisplay = 'avatar' | 'name';
@@ -142,7 +147,7 @@ function BoardPreview({ result, plan, assetsBase, display }: {
         const key = `${x},${y}`;
         const unit = units.get(key);
         const before = unit ? old.get(unit.uid) : null;
-        const changed = Boolean(unit && before && (unit.x !== before.x || unit.y !== before.y || unit.dir !== before.dir));
+        const changed = Boolean(unit && (!before || unit.x !== before.x || unit.y !== before.y || unit.dir !== before.dir));
         const type = land.get(key) || 'void';
         const title = unit
           ? `(${key}) ${unit.name} #${unit.uid} 朝${DIRECTION_NAMES[unit.dir] || '?'}${changed ? ' · 已调整' : ''}`
@@ -273,6 +278,15 @@ function PlanView({
           : <span class="wsyx-none">没有新增盟约层</span>}
       </div>
 
+      {chosen.bondChanges?.length ? (
+        <div class="wsyx-bonds">
+          换人后盟约档位
+          {chosen.bondChanges.map(({ id, from, to }) => (
+            <span key={id} class="wsyx-bond">{result.bondNames[id] || id} {from} → {to}</span>
+          ))}
+        </div>
+      ) : null}
+
       <div class="wsyx-board-head">
         <span>摆位预览 <small>上 x=5 · 左 y=2</small></span>
         <div class="wsyx-view-toggle" role="group" aria-label="干员名称显示方式">
@@ -350,6 +364,7 @@ function PlanView({
 
       <div class="wsyx-foot">
         <span>{viewingMateSeat != null ? `观战 ${viewingMateSeat}P · ` : ''}{profileName} · Live 推演 {result.evaluated} 套 × {result.seeds} 次{target}</span>
+        {Boolean(result.benchEvaluated) && <span>其中 {result.benchEvaluated} 套含备战区换人</span>}
         {detailed && result.search && (
           <span>退火初筛 {result.search.scored} 套 · 其中 {result.search.submitted} 套进入推演</span>
         )}

@@ -4,7 +4,7 @@ const cap = (x, maximum) => Math.max(0,Math.min(x,maximum));
 const activeCount = (ids, active) => ids.filter(id=>active.has(id)).length;
 const split = ids => ids ? ids.split(',') : [];
 
-function traitsOf(def, active, raw, bonds) {
+function traitsOf(def, active, raw, bonds, compareRosters) {
   const traits = [];
   const keys = def.raw.garrisonIds || [];
   for (const key of keys) {
@@ -20,9 +20,13 @@ function traitsOf(def, active, raw, bonds) {
     if (g.effectKey === 'SERVER_ADD_BOND_POSITION' || g.effectKey === 'SERVER_ADD_BOND_POSITION_COUNT_SELL_PRICE') {
       traits.push((p,at)=>{
         const neighbor = at.get(s.dir === 'behind' ? p.back : p.front);
-        // The holder's own gain is invariant when the roster is fixed.
-        return neighbor ? neighbor.unit.active * (bb.multi ? bb.multi*neighbor.unit.price : bb.count) : 0;
+        const gainOf = unit=>unit.active * (bb.multi ? bb.multi*unit.price : bb.count);
+        return (compareRosters ? gainOf(p.unit) : 0) + (neighbor ? gainOf(neighbor.unit) : 0);
       });
+    } else if (compareRosters && g.effectKey==='SERVER_ADD_BOND' &&
+        ['SERVER_PREP_FIN','SERVER_PREP_START'].includes(g.eventType) && s.conditionkey==='character_target_inboard') {
+      const amount = activeCount(split(s.bond),active)*bb.count;
+      traits.push(()=>amount);
     } else if (s.add_method === 'same_row') {
       const per = activeCount(split(s.bond),active) * bb.multi;
       traits.push((p,at,team)=>per * team.filter(q=>q.row===p.row).length);
@@ -49,7 +53,7 @@ function traitsOf(def, active, raw, bonds) {
   return traits;
 }
 
-function describeUnit({def,fields}, items, active, raw) {
+function describeUnit({def,fields}, items, active, raw, compareRosters) {
   const {stats,attackKind,dmgType} = def;
   const bonds = fields.bondList?.length ? fields.bondList : def.bonds;
   const healer = attackKind === 'heal' || dmgType === 'heal';
@@ -62,19 +66,22 @@ function describeUnit({def,fields}, items, active, raw) {
     hold:cap(stats.maxHp/3000 + stats.def/900,3), block:stats.blockCnt + itemBlock,
     tier:def.tier, price:def.raw.sellPrice || 1, casts:!!def.skill && def.skill.skillType !== 'PASSIVE',
     devour:active.has('egirShip') && bonds.includes('egirShip'),
-    active:activeCount(bonds,active), traits:traitsOf(def,active,raw,bonds)
+    active:activeCount(bonds,active), traits:traitsOf(def,active,raw,bonds,compareRosters)
   };
 }
 
 // Cache one range per (unit, tile, direction). A position can be visited in many
 // different layouts, but contact opportunity and line-of-fire only depend on geometry.
-export function createTacticalScore({lanes,cols,offset,map,geometry,loadouts,player,raw}) {
+export function createTacticalScore({lanes,cols,offset,map,geometry,loadouts,player,raw,compareRosters=false}) {
   const active = new Set(Object.keys(player.bonds).filter(id=>
     player.bonds[id].active && !raw.bonds?.[id]?.noStack));
   const items = new Map(player.units.map(u=>[u.uid,u.items ?? []]));
+  // Active tiers and accumulated layers change only when the lineup changes.
+  const synergy = compareRosters ? Object.values(player.bonds).reduce((sum,b)=>
+    sum + (b.active ? 2*b.tier + cap(b.layers/25,3) : 0),0) : 0;
   const directions = [cols,1,-cols,-1];
   const resolve = loadouts.map(({uid,def,fields})=>{
-    const unit = describeUnit({def,fields},items.get(uid) ?? [],active,raw);
+    const unit = describeUnit({def,fields},items.get(uid) ?? [],active,raw,compareRosters);
     const cache = new Map();
     return pos=>{
       const row = pos.x+offset, cell = row*cols+pos.y;
@@ -105,7 +112,7 @@ export function createTacticalScore({lanes,cols,offset,map,geometry,loadouts,pla
     const team = board.map((pos,i)=>resolve[i](pos));
     const at = new Map(team.map(p=>[p.cell,p]));
     const fronts = new Set();
-    let combat = 0, stack = 0;
+    let combat = synergy, stack = 0;
     for (const [i,lane] of lanes.entries()) {
       const path = lane.cells;
       const first = lane.flying ? -1 : path.findIndex(tile=>at.get(tile)?.block >= lane.demand);

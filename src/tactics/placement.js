@@ -1,9 +1,10 @@
 import {afterSupport} from './review.js';
 import {anneal} from './anneal.js';
+import {substitutions} from './substitutions.js';
 // Positions use Live's own x (up), y (right), dir=0/1/2/3. Identity is always the entity UID.
 const cell = p => p.x + ',' + p.y;
 const signature = board => board.map(p => [p.uid, p.x, p.y, p.dir].join(':')).join('|');
-const moved = (a, b) => a.x !== b.x || a.y !== b.y || a.dir !== b.dir;
+const moved = (a, b) => a.uid !== b.uid || a.x !== b.x || a.y !== b.y || a.dir !== b.dir;
 const validPos = p => Number.isInteger(p.x) && Number.isInteger(p.y);
 const DIR = [[1,0],[0,1],[-1,0],[0,-1]];
 
@@ -13,7 +14,7 @@ export const profiles = Object.freeze({
   deep: { boards: 72, seeds: 8 }
 });
 
-function boardRules(board, legal, summons, locked) {
+function boardRules(board, legal, summons, locked, bench) {
   const fixed = new Set([...locked, ...summons.map(s => s.ownerUid)]);
   const occupied = new Set(summons.map(cell));
   const ids = new Set();
@@ -33,7 +34,17 @@ function boardRules(board, legal, summons, locked) {
     if (!keys.has(cell(unit))) throw Error('现有位置与地图地形不符，请核对地图版本或地形变化');
     cells.set(unit.uid, keys);
   }
-  if (summons.some(p => !ids.has(p.ownerUid))) throw Error('无法匹配召唤物的拥有者');
+  const slots = new Set();
+  for (const {uid,slot,locked} of bench) {
+    const options = legal.get(uid) || [];
+    if (!Number.isSafeInteger(uid) || ids.has(uid) || !Number.isInteger(slot) || slot<0 ||
+        slots.has(slot) || options.some(p=>!validPos(p))) throw Error('备战区实体或格位异常');
+    ids.add(uid);
+    slots.add(slot);
+    if (locked) fixed.add(uid);
+    cells.set(uid,new Set(options.map(cell)));
+  }
+  if (summons.some(p => !board.some(u=>u.uid===p.ownerUid))) throw Error('无法匹配召唤物的拥有者');
   return { fixed, cells, blocked: new Set(summons.map(cell)) };
 }
 
@@ -135,7 +146,8 @@ export function scoreRuns(runs) {
     ...(timeouts?{timeoutRate:timeouts/n}:{}) };
 }
 
-const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;
+const fewestEdits = (a,b) => (a.swaps || 0)-(b.swaps || 0) || a.changes-b.changes;
+const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || fewestEdits(a,b);
 export const riskCaps = Object.freeze(['any','baseline','guard','worst','both']);
 
 export function meetsRiskCap(score,baseline,guard,cap) {
@@ -158,9 +170,9 @@ export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
   const guard = scores.toSorted(guardOrder)[0];
   const gain = score=>targetGain(score,bond);
   const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers;
-  const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || a.changes-b.changes);
+  const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || fewestEdits(a,b));
   const best = ranked[0];
-  const stack = ranked.find(x=>x!==guard && order(x,best)===0 && (display || x.changes===best.changes)) || best;
+  const stack = ranked.find(x=>x!==guard && x.swaps===best.swaps && order(x,best)===0 && (display || x.changes===best.changes)) || best;
   // Minimize the larger relative sacrifice between the two feasible extremes.
   const safe=ranked.toSorted(guardOrder)[0];
   const loss=s=>Math.max(
@@ -200,10 +212,10 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
 }
 
 export async function recommend({ board, summons = [], legal, locked = [], profile = 'quick',
-  evaluate, tacticalScore, signal, progress = () => {} }) {
+  bench = [], full = false, scoreRoster, evaluate, tacticalScore, signal, progress = () => {} }) {
   if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
   const { boards:limit, seeds:n } = profiles[profile];
-  const rules = boardRules(board, legal, summons, locked);
+  const rules = boardRules(board, legal, summons, locked, bench);
   const seeds = Object.freeze(Array.from({length:n},(_,i) => i+1));
   const seen = new Set(), scores = [];
   async function sample(candidate) {
@@ -215,7 +227,8 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     signal?.throwIfAborted();
     if (runs.length !== n) throw Error('推演样本数量不一致，无法比较');
     const stats = scoreRuns(runs);
-    scores.push({ ...stats, board:candidate, changes:candidate.filter((p,i) => moved(p, board[i])).length });
+    const swaps = candidate.filter((p,i)=>p.uid!==board[i].uid).length;
+    scores.push({ ...stats, board:candidate, swaps, changes:candidate.filter((p,i) => moved(p, board[i])).length });
     progress({ done:scores.length, limit, seeds:n });
   }
   await sample(board);
@@ -237,10 +250,18 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     search = {iterations,scored,submitted:scores.length-1};
     initialLimit = Math.max(initialLimit,scores.length+localBudget);
   }
+  // Share the existing Live budget. Keep the baseline, annealing leaders,
+  // local edits and at least two places for refining real battle winners.
+  if (bench.length && movable) {
+    const proposals = await substitutions({board,bench,full,legal,rules,profile,scoreRoster,signal});
+    const before = scores.length;
+    for (const candidate of proposals) await sample(candidate);
+    initialLimit = Math.min(limit-2,initialLimit+Math.ceil((scores.length-before)/2));
+  }
   const initial = neighbors(board, legal, rules, 0);
   for (const candidate of initial) {
-    await sample(candidate);
     if (scores.length >= initialLimit) break;
+    await sample(candidate);
   }
   const { guard, stack, balance } = rankLayouts(scores,{},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
@@ -260,5 +281,5 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(candidate);
   }
   if (search) search.submitted += scores.length-before;
-  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, seeds:n, search };
+  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, benchEvaluated:scores.filter(s=>s.swaps).length, seeds:n, search };
 }

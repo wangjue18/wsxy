@@ -1,12 +1,12 @@
 // Three independent proposal chains. The fixed proposal RNG never touches Live's
 // simulation seeds, so the same inputs and iteration budget give the same search.
-const goals = [
+export const goals = [
   {combat:1, stack:0.1},
   {combat:0.15, stack:2},
   {combat:0.75, stack:1}
 ];
 const steps = {quick:600, normal:1600, deep:3600};
-const different = (a,b) => a.x!==b.x || a.y!==b.y || a.dir!==b.dir;
+const different = (a,b) => a.uid!==b.uid || a.x!==b.x || a.y!==b.y || a.dir!==b.dir;
 const distance = (a,b) => a.reduce((n,u,i)=>n+Number(different(u,b[i])),0);
 const value = (goal,s) => goal.combat*s.combat + goal.stack*s.stack - 0.4*s.changes;
 

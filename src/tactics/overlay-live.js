@@ -22,10 +22,12 @@ function score(s, portraits = {}) {
     byBond: Object.fromEntries(Object.entries(s?.byBond || {})
       .filter(([, n]) => Number.isFinite(n) && n > 0)),
     board: (s?.board || []).map(u => ({
+      ...(Number.isInteger(u.fromSlot) ? {fromSlot:u.fromSlot} : {}),
       uid:u.uid, name:u.name || '', charId:u.charId || portraits[u.uid] || '', x:u.x, y:u.y, dir:u.dir,
     })),
   };
   if (Number.isFinite(s?.remaining)) out.remaining = s.remaining;
+  if (s?.bondChanges?.length) out.bondChanges = s.bondChanges;
   if (s?.byUnit && Object.keys(s.byUnit).length) out.byUnit = s.byUnit;
   if (s?.byStage && Object.keys(s.byStage).length) out.byStage = s.byStage;
   if (s?.diagnosis && typeof s.diagnosis.summary === 'string') {
@@ -68,6 +70,7 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
   }
   return {
     mapName: result.mapName || '', count: numberOr(result.count), evaluated: numberOr(result.evaluated),
+    benchEvaluated: numberOr(result.benchEvaluated),
     seeds: numberOr(result.seeds), targetRound: Number.isInteger(result.targetRound) ? result.targetRound : null,
     ...(result.search?.submitted ? {search:{
       scored:numberOr(result.search.scored), submitted:numberOr(result.search.submitted)

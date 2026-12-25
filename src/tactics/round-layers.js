@@ -11,14 +11,16 @@ function importSim(paths, rel) {
 }
 
 export async function loadRoundLayerSupport(paths) {
-  const [meta, builtin, player, common] = await Promise.all([
+  const [meta, builtin, player, common, bonds] = await Promise.all([
     importSim(paths, 'server/match/effectsMeta.js'),
     importSim(paths, 'server/match/builtinMeta.js'),
     importSim(paths, 'server/match/PlayerState.js'),
     importSim(paths, 'server/match/match/common.js'),
+    importSim(paths, 'server/match/bondsMeta.js'),
   ]);
   return {
     PlayerState: player.PlayerState,
+    computeBonds: bonds.computeBonds, pieceBonds: bonds.pieceBonds,
     EffectDispatcher: meta.EffectDispatcher,
     // Version-specific item buffs (e.g. 卫戍推荐信 -> prep_end_act_bond) are registered from
     // the loaded data, not from the simulator's default/fallback data set.
@@ -74,7 +76,7 @@ function pieceFromSnapshot(u, nextItemUid) {
 // PlayerState.computeBonds reads gd.chess(piece.id).  A snapshot's DIY operator and a
 // recruited/transfer-bond operator therefore need a per-snapshot GameData view: the
 // slot/chess record alone does not know the chosen operator or bondList.
-function gameDataWithSnapshotBonds(ds, gd, snapshot) {
+export function gameDataWithSnapshotBonds(ds, gd, snapshot) {
   const overrides = new Map();
   for (const u of [...(snapshot.board || []), ...(snapshot.bench || [])]) {
     const base = gd.chess(u.chessId);
