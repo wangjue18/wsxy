@@ -11,7 +11,9 @@
 - 固定基线：`d0ad634639818660bf15aa88abaeb30b249950cb`（main，2026-12-24，包版本 0.3.1）
 - 上游的 `LICENSE`、`ASSETS.md`、`data/`、`assets/`、`vendor/stronghold-sim/` 等均随源码保留；`node_modules/`、`dist/`、`bin/`、`release/` 由上游 .gitignore 忽略，不入库。
 
-相对上游的唯一行为改动在 `src/main/main.ts` 的 `broadcastLive`：`liveStream.settle()` 后增加可选的 WSYX 只读局面导出钩子。只有同时设置 `WSYX_EXPORT=1` 和 `WSYX_EXPORT_MODULE=<WSYX exporter.cjs 路径>` 时才加载并调用 `publish(engine)`；普通启动 Live 时不产生任何影响。`WSYX_EXPORT_MODULE` 指向 WSYX 自己的 `src/tactics/exporter.cjs`，复用 `snapshot.cjs` 的事前过滤逻辑，只写当前用户目录下的 `.wsyx/current.json`，不写原始网络帧或账号凭据。
+工作台通过 Live 悬浮窗展示三目标推荐、预告波次与针对性建议。展开详情可分别查看退火初筛和 Live 推演数量。悬浮窗读取本机的 `wsyx.overlay-tactics/1` 摘要，计算仍由 WSYX 工作进程完成。
+
+局面导出改动在 `src/main/main.ts` 的 `broadcastLive`：`liveStream.settle()` 后增加可选的 WSYX 只读局面导出钩子。只有同时设置 `WSYX_EXPORT=1` 和 `WSYX_EXPORT_MODULE=<WSYX exporter.cjs 路径>` 时才加载并调用 `publish(engine)`；普通启动 Live 时不产生任何影响。`WSYX_EXPORT_MODULE` 指向 WSYX 自己的 `src/tactics/exporter.cjs`，复用 `snapshot.cjs` 的事前过滤逻辑，只写当前用户目录下的 `.wsyx/current.json`，不写原始网络帧或账号凭据。
 
 另外为内置打包调整了 `electron-builder.yml` 与新增的 `packaging/resources-package.json`：上游原先不把离线首领评测脚本及其依赖的引擎/数据放进安装资源，也不允许发行版直接加载 `resources/dist/engine` 的 CommonJS；fork 把它们作为 extraResources 一并打包，并用一个最小的 `resources/package.json` 固定 CommonJS 作用域，避免 WSYX 被解压到其他 `"type":"module"` 工程目录下时加载失败。这不改变上游运行时逻辑，只补齐内置 sidecar 所需的文件和模块作用域。
 

@@ -105,6 +105,8 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
+  if (result.search?.submitted) box.append(el('p','模拟退火快速评分 '+result.search.scored+
+    ' 套不同摆位，其中 '+result.search.submitted+' 套进入 Live 推演。三项目标只按推演结果排名。','tip'));
   if (view.support.length) box.append(el('p','协防情景 · 假设队友能接住此前各轮为本席接住的数量，逐场估算剩余。原位平均剩余 '+
     num(baseline.remaining)+' 只。样本 '+view.support.map(x=>'R'+x.round+' 接住 '+x.caught+'/'+x.leaks).join('、')+'。不计入排名。'));
   if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 沿用当前阵容，不含未来养成、悬赏及临时增援。','tip'));

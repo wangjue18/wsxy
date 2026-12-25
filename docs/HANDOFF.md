@@ -1,4 +1,12 @@
-## main 最新进度 · v0.3.0
+## feat/wsyx-tactics-overlay · 三目标摆位搜索
+
+本次沿用 `9a68f50` 的内置上游和整回合结算。参考 StrongholdAssistant v1.5.0 的战术评分和模拟退火思路，在 WSYX 的 JS 工作进程中独立实现。没有新增模型、外部进程或依赖。实现入口为 `src/tactics/runtime.js` 的 `analyze`，搜索参数与回放样例见 [战术说明](TACTICS.md)。
+
+Linux、Node 24 下用内置 Live 的两份 V3_1_1 回放，比较多人 R5、R8、R12 和单人 R3、R9、R11。新旧快速档均为 12 套 × 2 次，独立复测各 6 次。多人 R8 的保血复测平均漏怪由 5 降至 4，调整人数由 1 增至 8，叠层复测平均漏怪由 6 增至 8.33。其余五轮保血复测平均漏怪持平。样本仅用于回归，不能推出所有局面都会提升。
+
+`npm run check`、内置 Live UI 类型检查和构建通过，设置 `WSYX_TEST_LIVE=upstreams/arknights-live` 后 85 项测试全部通过。已检查单人和多人各 13 个普通回合的路径和快速评分。样例没有飞行路线，对空覆盖使用合成测试。工作进程与 jsdom 已验证 R8 预演 R9、复测、协防揭晓和 R14 首领事后推演。Windows 实机、打包和实际操作耗时仍待验证。
+
+## main 历史进度 · v0.3.0
 
 Windows x64 免安装包由 tools/package_windows.py 构建，首次启动步骤见 QUICKSTART.txt。发布时应同时上传 ZIP 与 SHA-256 校验文件。下方旧交接中的未发布说明是历史状态。
 

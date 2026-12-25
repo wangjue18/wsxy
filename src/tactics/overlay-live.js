@@ -58,6 +58,9 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
   return {
     mapName: result.mapName || '', count: numberOr(result.count), evaluated: numberOr(result.evaluated),
     seeds: numberOr(result.seeds), targetRound: Number.isInteger(result.targetRound) ? result.targetRound : null,
+    ...(result.search?.submitted ? {search:{
+      scored:numberOr(result.search.scored), submitted:numberOr(result.search.submitted)
+    }} : {}),
     same: !!result.same,
     assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String) : [],
     tiles: (Array.isArray(result.tiles) ? result.tiles : [])

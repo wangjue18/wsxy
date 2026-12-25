@@ -341,7 +341,10 @@ function PlanView({
       )}
 
       <div class="wsyx-foot">
-        <span>{viewingMateSeat != null ? `观战 ${viewingMateSeat}P · ` : ''}{profileName} · {result.evaluated} 套 × {result.seeds} 次 · 搜索评分{target}</span>
+        <span>{viewingMateSeat != null ? `观战 ${viewingMateSeat}P · ` : ''}{profileName} · Live 推演 {result.evaluated} 套 × {result.seeds} 次{target}</span>
+        {detailed && result.search && (
+          <span>退火初筛 {result.search.scored} 套 · 其中 {result.search.submitted} 套进入推演</span>
+        )}
         {detailed && result.assumptions.length > 0 && (
           <span class="wsyx-assumption">{result.assumptions.join(' · ')}</span>
         )}

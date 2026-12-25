@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { recommend, verifyLayouts } from './placement.js';
+import { loadGeometry, waveLanes } from './live-routes.js';
+import { createTacticalScore } from './tactical-score.js';
 import { loadRoundLayerSupport, createRoundLayerEvaluator } from './round-layers.js';
 
 const require = createRequire(import.meta.url);
@@ -57,9 +59,9 @@ function commandPool(runtime, snapshot, gd, cards) {
 export async function loadRuntime(paths, version) {
   assert(['V3_1','V3_1_1'].includes(version), '未验证的数据版本，请核对 Live 回放和推演引擎');
   const fromSim = p => importFile(join(paths.sim,p));
-  const [builder,board,commands,constants,roundLayerSupport] = await Promise.all([
+  const [builder,board,commands,constants,roundLayerSupport,geometry] = await Promise.all([
     importFile(paths.builder),fromSim('server/match/board.js'),fromSim('server/match/bandCommands.js'),
-    fromSim('shared/constants.js'),loadRoundLayerSupport(paths)
+    fromSim('shared/constants.js'),loadRoundLayerSupport(paths),loadGeometry(fromSim)
   ]);
   const mods = await builder.loadSimModules(paths.sim);
   const spVersion = builder.versionToSpId(version);
@@ -71,7 +73,7 @@ export async function loadRuntime(paths, version) {
   const spec = builder.createSpecBuilder(mods);
   let pool;
   return {
-    version, raw, ctx, spec, board, charNames,
+    version, raw, ctx, spec, board, charNames, geometry,
     roundLayerSupport,
     phase:constants.PHASE, openDraft:commands.openSkillChangeDraft,
     get pool() {
@@ -203,18 +205,25 @@ export async function analyze(runtime, snapshot, {profile, locked=[], signal, pr
     deviceOverrides:base.spec.players[0].deviceOverrides, tileOverrides:base.spec.players[0].tileOverrides
   });
   const offset = rules.BOARD_ROWS_ABOVE_BOSS;
-  const legal = new Map(), pins = new Set(locked);
+  const legal = new Map(), pins = new Set(locked), loadouts = [];
   for (const unit of snapshot.board) {
-    const body = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts)?.def?.raw;
+    const loaded = runtime.spec.buildUnitLoadoutFields(unit, raw, runtime.ctx.ds, snapshot.hasLoadouts);
+    const body = loaded?.def?.raw;
     assert(body?.position,'无法确认干员的部署类型');
+    loadouts.push({uid:unit.uid,...loaded});
     const positions = rules.legalTiles(map, rules.positionClass(body));
     legal.set(unit.uid,positions.map(([r,c])=>({x:r-offset,y:c})));
     if (unit.locked) pins.add(unit.uid);
   }
   const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
   const evaluate = battleEvaluator(runtime,snapshot,compact,base);
+  const routes = waveLanes(base.spec,runtime.ctx.ds,runtime.geometry);
+  const tacticalScore = routes && createTacticalScore({...routes,offset,map,loadouts,raw,
+    geometry:runtime.geometry,player:base.spec.players[0]});
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
-    evaluate,profile,signal,progress});
-  return { ...result, assumptions:base.assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,
+    evaluate,tacticalScore,profile,signal,progress});
+  const assumptions = [...base.assumptions];
+  if (!routes) assumptions.push('路线信息不足，本次仅使用局部搜索');
+  return { ...result, assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,
     tiles:[...map].map(([key,type])=>{const [row,y]=key.split(',').map(Number); return {x:row-offset,y,type};}) };
 }

@@ -31,6 +31,7 @@ export interface WsyxTacticsResult {
   mapName: string;
   count: number;
   evaluated: number;
+  search?: { scored: number; submitted: number };
   seeds: number;
   targetRound: number | null;
   same: boolean;

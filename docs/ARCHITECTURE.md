@@ -32,6 +32,8 @@
 - tactics/snapshot.cjs 把 Live 的本席休整期转换成 wsyx.tactics/1。replay.js 保存每回合最后一个本席休整节点，另为可识别的使用与三连创建事前节点。事后变化单独保留在工作进程，只有 reveal 命令返回。普通历史摘要不受影响。
 - exporter.cjs 用 wsyx.feed/1 写入时间戳、会话起点和当前局面。内置 Live fork 在主进程状态更新处有可选钩子：仅当 WSYX 启动内置程序并设置 `WSYX_EXPORT=1`、`WSYX_EXPORT_MODULE` 时调用。feed.js 校验包大小、版本、本席、阶段、数组上限与时效。worker.js 在切换局面时递增 revision 并取消旧任务，防止旧结果覆盖新状态。
 - runtime.js 从 Live 读取版本数据并构建候选池和推演输入。forecast.js 仅接收使用前的简化上下文，扩展道具时注册名称、规则、状态和测试。placement.js 独立于具体引擎，以 evaluate 回调获取候选摆位的逐次漏怪与盟约增量。替换引擎需保证相同计数口径、朝向和坐标含义。
+- live-routes.js 从同一份战前 BattleSpec 读取实际选中的出怪动作，复用 Live 的 Grid、路线归一化与朝向函数。tactical-score.js 按当前局面缓存各干员在各格和朝向的覆盖范围，计算战斗与叠层的启发式分值。仅在本次任务内使用这些缓存。
+- anneal.js 从原位分别搜索三个方向，使用独立于战斗的固定伪随机序列，按迭代次数降温并定期让出事件循环。placement.js 将入选方案和局部搜索方案按 UID、坐标和朝向去重。所有进入排名的摆位都经过相同批次的 Live 推演和 round-layers.js 整回合结算。复测仅使用已选出的摆位，工作台和悬浮窗只收取搜索数量摘要与推演结果。
 - 其他插件尚未共享战术快照。下方统一事件模型仍属规划。
 
 ## 跨模块事件合同（规划）

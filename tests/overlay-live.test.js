@@ -24,7 +24,9 @@ test('placement summary keeps the three distinct recommendations and slims score
   const stack = score(1, 14, {board:variant(2)});
   const balance = score(0.5, 11, {board:variant(3)});
   const summary = summarizePlacement({baseline,guard,stack,balance,same:false,mapName:'测试图',count:5,
-    evaluated:12,seeds:2,targetRound:9,assumptions:['假设']},{yanShip:'炎', empty:'空'});
+    evaluated:12,seeds:2,targetRound:9,assumptions:['假设'],search:{iterations:1800,scored:900,submitted:3}},{yanShip:'炎', empty:'空'});
+  assert.deepEqual(summary.search,{scored:900,submitted:3});
+  assert.equal(summary.evaluated,12);
   assert.deepEqual(summary.plans.map(p=>[p.key,p.label,p.layers]),[['stack','叠层最高',14],['guard','保血',8],['balance','平衡',11]]);
   assert.deepEqual(summary.original.byBond,{yanShip:6});
   assert.deepEqual(summary.bondNames,{yanShip:'炎',empty:'空'});

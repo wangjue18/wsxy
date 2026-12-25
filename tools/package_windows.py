@@ -43,12 +43,13 @@ License: GPL-3.0-or-later (see resources/LICENSE and resources/ASSETS.md).
 Changes made for WSYX:
 - src/main/main.ts: opt-in read-only preparation export hook for the WSYX launcher.
   It only runs when WSYX sets both WSYX_EXPORT=1 and WSYX_EXPORT_MODULE.
+- ui/overlay/widgets/WsyxTacticsWidget.tsx and ui/shared/wsyx-tactics.ts display
+  WSYX recommendations, future waves and separate screening and simulation counts.
 - electron-builder.yml and packaging/resources-package.json: package the offline boss
   evaluation scripts/engine/data under resources/ and scope that subtree as CommonJS.
 
 The modified source lives under upstreams/arknights-live in the WSYX source tree.
-The corresponding source for this binary build is the feat/embedded-upstreams branch
-at the commit containing this notice; the build script is tools/build-live.mjs.
+The build script is tools/build-live.mjs in the same source revision.
 """
 STRONGHOLD_DIR = ROOT / 'upstreams' / 'stronghold-assistant' / 'out' / 'embed-publish'
 STRONGHOLD_PREFIX = f'{NAME}/resources/upstreams/stronghold-assistant/'

@@ -1,4 +1,5 @@
 import {afterSupport} from './review.js';
+import {anneal} from './anneal.js';
 // Positions use Live's own x (up), y (right), dir=0/1/2/3. Identity is always the entity UID.
 const cell = p => p.x + ',' + p.y;
 const signature = board => board.map(p => [p.uid, p.x, p.y, p.dir].join(':')).join('|');
@@ -37,7 +38,7 @@ function boardRules(board, legal, summons, locked) {
 }
 
 // Enumerate legal rotations, displacements and bilateral swaps. Mix nearby and distant
-// changes across all units, then refine both objective leaders in a second pass.
+// changes across all units, then refine the Live leaders in a second pass.
 function* neighbors(board, legal, rules, offset) {
   const occupied = new Map(board.map((p,i) => [cell(p), i]));
   const queues = [];
@@ -188,7 +189,7 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
 }
 
 export async function recommend({ board, summons = [], legal, locked = [], profile = 'quick',
-  evaluate, signal, progress = () => {} }) {
+  evaluate, tacticalScore, signal, progress = () => {} }) {
   if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
   const { boards:limit, seeds:n } = profiles[profile];
   const rules = boardRules(board, legal, summons, locked);
@@ -207,10 +208,28 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     progress({ done:scores.length, limit, seeds:n });
   }
   await sample(board);
+  const movable = board.filter(u=>!rules.fixed.has(u.uid)).length;
+  const localBudget = Math.min(movable,Math.floor(limit/2));
+  // Protect the first round of small edits on crowded boards. Still allow one
+  // proposal per goal in quick mode and leave room for Live-guided refinement.
+  let initialLimit = Math.ceil(limit * .65);
+  let search, reserve = [];
+  if (tacticalScore) {
+    // Leave room for the original local sampler and Live-driven refinement.
+    const {boards,leaders,iterations,scored} = await anneal({
+      board, legal, rules, profile, score:tacticalScore, signature, signal, limit:limit-1
+    });
+    const quota = profile==='quick' ? leaders :
+      Math.min(initialLimit-1-localBudget,Math.floor((initialLimit-1)*0.75));
+    for (const candidate of boards.slice(0,quota)) await sample(candidate);
+    reserve = boards.slice(quota);
+    search = {iterations,scored,submitted:scores.length-1};
+    initialLimit = Math.max(initialLimit,scores.length+localBudget);
+  }
   const initial = neighbors(board, legal, rules, 0);
   for (const candidate of initial) {
     await sample(candidate);
-    if (scores.length >= Math.ceil(limit * .65)) break;
+    if (scores.length >= initialLimit) break;
   }
   const { guard, stack, balance } = rankLayouts(scores,{},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
@@ -223,5 +242,12 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(next.value);
     sources.push(it);
   }
-  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, seeds:n };
+  // Tight terrain or many pins can exhaust the one-step neighborhoods early.
+  const before = scores.length;
+  for (const candidate of reserve) {
+    if (scores.length >= limit) break;
+    await sample(candidate);
+  }
+  if (search) search.submitted += scores.length-before;
+  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, seeds:n, search };
 }

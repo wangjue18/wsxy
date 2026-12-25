@@ -57,6 +57,8 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       const snap=checkEntry(selected.entry).snapshot;
       const r=await analyze(rt,snap,{profile:'quick'});
       assert.equal(r.evaluated,12); assert.equal(r.seeds,2);
+      assert.equal(r.search.iterations,1800);
+      assert.ok(r.search.scored>r.evaluated && r.search.submitted>=1 && r.search.submitted<=3);
       assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
       assert.equal(r.scores.length,r.evaluated);
@@ -64,6 +66,7 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
         roundStats:{refreshes:0,buys:0,sells:0,spent:0,gainedChess:0,arts:0}};
       const teammate=await analyze(rt,teammateSnap,{profile:'quick',locked:snap.board.map(u=>u.uid)});
       assert.equal(teammate.evaluated,1);
+      assert.equal(teammate.search.iterations,0);
       assert.ok(teammate.assumptions.some(x=>x.includes('队友')));
       assert.ok(Number.isFinite(teammate.baseline.leaks) && Number.isFinite(teammate.baseline.layers));
       if (mode==='multi') {
