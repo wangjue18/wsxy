@@ -184,7 +184,14 @@ function battleEvaluator(runtime,snapshot,original,base) {
         // roundLayers already commits battleResult.layerGains before replaying the
         // boundary hooks; its delta is the full round total. Do not add p.layerGains again.
         const round=roundLayers(p);
-        return { support:snapshot.support,leaks:p.leaked.filter(l=>l && l.counted !== false).length,
+        const leaked=p.leaked.filter(l=>l && l.counted !== false);
+        const leakedEnemies={};
+        for (const row of leaked) {
+          const id=String(row.enemyKey||'');
+          if (id) leakedEnemies[id]=(leakedEnemies[id]||0)+1;
+        }
+        return { support:snapshot.support,leaks:leaked.length,
+          leakedEnemies,timeout:r.result?.reason==='timeout',
           gains:round.gains,byUnit:round.byUnit,byStage:round.byStage };
       });
     } catch(e) {
@@ -196,6 +203,35 @@ function battleEvaluator(runtime,snapshot,original,base) {
 
 export function verify(runtime,snapshot,search,filters,signal,progress) {
   return verifyLayouts(search.scores,filters,battleEvaluator(runtime,snapshot),signal,progress);
+}
+
+/** Explain the leaks that the battle simulator actually produced for one scored layout. */
+export function explainLeaks(score, raw) {
+  if (!(score?.leaks > 0)) return null;
+  const fmt = value => Number.isInteger(value) ? String(value) : String(Number(value.toFixed(1)));
+  const enemyData = raw?.enemies || {};
+  const top = Object.entries(score.leakedEnemies || {}).map(([id, avgCount]) => {
+    const enemy = enemyData[id];
+    return { id, name: enemy?.name || id, avgCount, flying: Boolean(enemy?.isFlyEnemy) };
+  }).filter(row => row.avgCount > 0.01).sort((a, b) => b.avgCount - a.avgCount || a.name.localeCompare(b.name, 'zh-CN'));
+  const timeoutRate = Number(score.timeoutRate) || 0;
+  const flying = top.filter(row => row.flying).reduce((sum, row) => sum + row.avgCount, 0);
+  let kind = 'leak', summary = `地面防线漏怪 · 均漏 ${fmt(score.leaks)} 只`;
+  const details = [];
+  if (timeoutRate >= 0.5) {
+    kind = 'timeout'; summary = `超时没清完 · 均剩 ${fmt(score.leaks)} 只`;
+    details.push(timeoutRate >= 1 ? '每次推演都到时限仍未清完。' : `${Math.round(timeoutRate * 100)}% 的推演到时限仍未清完。`);
+  } else if (flying >= score.leaks * 0.5) {
+    kind = 'air'; summary = `对空火力不足 · 飞行怪占均漏 ${Math.round(flying / score.leaks * 100)}%`;
+    details.push(`飞行怪平均漏 ${fmt(flying)} 只。`);
+  } else if (timeoutRate > 0) {
+    kind = 'mixed'; summary = `部分超时 · 均漏 ${fmt(score.leaks)} 只`;
+    details.push(`${Math.round(timeoutRate * 100)}% 的推演超时，其余是漏怪。`);
+  } else {
+    details.push('推演在时限前结束，漏怪发生在战斗过程中。');
+  }
+  if (top.length) details.push(`漏得最多：${top.slice(0, 4).map(row => `${row.name} 均${fmt(row.avgCount)}只`).join(' · ')}`);
+  return { kind, summary, details, topLeaked: top.slice(0, 5), timeoutRate };
 }
 
 export async function analyze(runtime, snapshot, {profile, locked=[], signal, progress}={}) {
@@ -222,6 +258,10 @@ export async function analyze(runtime, snapshot, {profile, locked=[], signal, pr
     geometry:runtime.geometry,player:base.spec.players[0]});
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
     evaluate,tacticalScore,profile,signal,progress});
+  for (const score of result.scores || []) {
+    const diagnosis = explainLeaks(score, raw);
+    if (diagnosis) score.diagnosis = diagnosis;
+  }
   const assumptions = [...base.assumptions];
   if (!routes) assumptions.push('路线信息不足，本次仅使用局部搜索');
   return { ...result, assumptions, count:base.scheduledCount, mapName:raw.stages[snapshot.mapId].name,

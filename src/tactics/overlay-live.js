@@ -28,6 +28,17 @@ function score(s, portraits = {}) {
   if (Number.isFinite(s?.remaining)) out.remaining = s.remaining;
   if (s?.byUnit && Object.keys(s.byUnit).length) out.byUnit = s.byUnit;
   if (s?.byStage && Object.keys(s.byStage).length) out.byStage = s.byStage;
+  if (s?.diagnosis && typeof s.diagnosis.summary === 'string') {
+    out.diagnosis = {
+      kind: String(s.diagnosis.kind || 'leak'), summary: s.diagnosis.summary,
+      details: Array.isArray(s.diagnosis.details) ? s.diagnosis.details.map(String) : [],
+      topLeaked: (Array.isArray(s.diagnosis.topLeaked) ? s.diagnosis.topLeaked : [])
+        .filter(x => x && typeof x.name === 'string').map(x => ({
+          id:String(x.id || ''), name:x.name, avgCount:numberOr(x.avgCount), flying:!!x.flying,
+        })),
+      timeoutRate: numberOr(s.diagnosis.timeoutRate),
+    };
+  }
   return out;
 }
 

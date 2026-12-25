@@ -62,6 +62,13 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
       assert.ok(r.tiles.some(cell=>cell.x>=2 && cell.x<=5));
       assert.equal(r.scores.length,r.evaluated);
+      assert.ok(r.scores.some(score=>score.leaks>0),'夹具应包含确有漏怪的摆位');
+      for (const score of r.scores) {
+        if (score.leaks>0) {
+          assert.equal(typeof score.diagnosis?.summary,'string');
+          assert.ok(score.diagnosis.details.length>0 && score.diagnosis.topLeaked.length>0);
+        } else assert.equal(score.diagnosis,undefined);
+      }
       const teammateSnap={...snap,seat:snap.seat===1?2:1,isSelf:false,cmdUses:[],actualBattle:null,
         roundStats:{refreshes:0,buys:0,sells:0,spent:0,gainedChess:0,arts:0}};
       const teammate=await analyze(rt,teammateSnap,{profile:'quick',locked:snap.board.map(u=>u.uid)});

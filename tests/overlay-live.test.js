@@ -47,6 +47,8 @@ test('placement summary carries board tiles, summons and portraits for the overl
   const baseline=score(2,6,{board:board.map(u=>({...u,charId:u.uid===1?'char_yu':'char_meteo'}))});
   baseline.byUnit={1:{yanShip:2},2:{yanShip:1}};
   baseline.byStage={battle:{yanShip:2},prepEnd:{yanShip:1}};
+  baseline.diagnosis={kind:'timeout',summary:'超时没清完 · 均剩 2 只',details:['时限内没清完。'],timeoutRate:1,
+    topLeaked:[{id:'enemy_a',name:'甲',avgCount:2,flying:false}]};
   const result={baseline,guard:score(0,8,{board:variant(1)}),stack:score(1,14,{board:variant(2)}),
     balance:score(0.5,11,{board:variant(3)}),same:false,assumptions:[],
     tiles:[{x:4,y:7,type:'melee'},{x:5,y:5,type:'ranged'},{bad:true}],targetRound:9};
@@ -58,6 +60,8 @@ test('placement summary carries board tiles, summons and portraits for the overl
   assert.equal(summary.plans[0].board[0].charId,'char_meteo');
   assert.deepEqual(summary.original.byUnit,{1:{yanShip:2},2:{yanShip:1}});
   assert.deepEqual(summary.original.byStage,{battle:{yanShip:2},prepEnd:{yanShip:1}});
+  assert.equal(summary.original.diagnosis.kind,'timeout');
+  assert.equal(summary.original.diagnosis.topLeaked[0].name,'甲');
 });
 
 test('view message carries portrait ids into the result and summons into the board picture', () => {

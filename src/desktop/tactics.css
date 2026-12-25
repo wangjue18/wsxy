@@ -100,3 +100,8 @@
 .layer-total { color:#7dd3fc; font-variant-numeric:tabular-nums; }
 .layer-detail { color:#8fa9bc; font-size:11px; }
 .layer-stages { margin:8px 0 0; color:#e3c88c; font-size:11px; }
+.leak-reason { margin:9px 0; padding:8px 10px; border-left:3px solid var(--danger,#fb7185); border-radius:0 6px 6px 0; background:rgba(225,29,72,.08); color:#fbcbd5; font-size:12px; line-height:1.55; }
+.leak-reason.is-timeout { border-left-color:#f59e0b; background:rgba(245,158,11,.08); color:#fde1a3; }
+.leak-reason.is-air { border-left-color:#60a5fa; background:rgba(59,130,246,.08); color:#c5dcfb; }
+.leak-reason strong { display:block; color:#fff1f3; font-size:13px; }
+.leak-reason p { margin:2px 0 0; }

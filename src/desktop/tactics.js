@@ -79,6 +79,11 @@ function resultPanel(label,score,result,view,style) {
   const panel=group('card assessment '+style,el('h2',label),metrics(score),
   el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
   boardView(score.board,view.summons,result.tiles,base));
+  if (score.diagnosis) {
+    const why=group('leak-reason is-'+score.diagnosis.kind,el('strong','漏怪原因　'+score.diagnosis.summary));
+    for (const line of score.diagnosis.details) why.append(el('p',line));
+    panel.append(why);
+  }
   const breakdown=layerBreakdown(score,view);
   if (breakdown) panel.append(breakdown);
   if (score.remaining!=null) panel.append(el('p','协防情景下平均剩余 '+num(score.remaining)+' 只'));

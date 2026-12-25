@@ -20,6 +20,13 @@ export interface WsyxTacticsScore {
   byStage?: Record<string, Record<string, number>>;
   board: WsyxTacticsUnit[];
   remaining?: number;
+  diagnosis?: {
+    kind: string;
+    summary: string;
+    details: string[];
+    topLeaked: Array<{ id: string; name: string; avgCount: number; flying?: boolean }>;
+    timeoutRate: number;
+  };
 }
 
 export interface WsyxTacticsPlan extends WsyxTacticsScore {

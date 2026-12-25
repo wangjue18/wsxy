@@ -256,6 +256,13 @@ function PlanView({
         </div>
       </div>
 
+      {chosen.diagnosis && (
+        <div class={`wsyx-leak-why is-${chosen.diagnosis.kind}`}>
+          <div class="wsyx-leak-why-head"><span>漏怪原因</span><strong>{chosen.diagnosis.summary}</strong></div>
+          {chosen.diagnosis.details.map((line) => <div key={line} class="wsyx-leak-why-line">{line}</div>)}
+        </div>
+      )}
+
       <div class="wsyx-bonds">
         {bonds.length
           ? bonds.map(([id, value]) => (

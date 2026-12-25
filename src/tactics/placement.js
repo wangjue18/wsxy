@@ -100,7 +100,8 @@ export function scoreRuns(runs) {
       target.set(key,acc);
     }
   };
-  let leaks = 0, layers = 0, worst = 0, clear = 0;
+  let leaks = 0, layers = 0, worst = 0, clear = 0, timeouts = 0;
+  const leakedEnemies = new Map();
   for (const run of runs) {
     if (!Number.isSafeInteger(run.leaks) || run.leaks < 0 || !run.gains ||
         typeof run.gains !== 'object' || Array.isArray(run.gains)) throw Error('推演缺少有效结算数据');
@@ -114,6 +115,14 @@ export function scoreRuns(runs) {
     }
     breakdown(byUnit,run.byUnit);
     breakdown(byStage,run.byStage);
+    if(run.timeout===true) timeouts++;
+    if(run.leakedEnemies!=null){
+      if(typeof run.leakedEnemies!=='object'||Array.isArray(run.leakedEnemies)) throw Error('漏怪归因数据异常');
+      for(const [id,count] of Object.entries(run.leakedEnemies)){
+        if(!Number.isFinite(count)||count<0) throw Error('漏怪归因数据异常');
+        leakedEnemies.set(id,(leakedEnemies.get(id)||0)+count);
+      }
+    }
   }
   const n = runs.length;
   const remaining=afterSupport(runs[0].support,runs.map(r=>r.leaks));
@@ -121,7 +130,9 @@ export function scoreRuns(runs) {
     [key,Object.fromEntries([...row].map(([id,v]) => [id,v/n]))]));
   return { ...(remaining===null?{}:{remaining}),leaks:leaks/n, layers:layers/n, worst, clear:clear/n,
     byBond:Object.fromEntries([...gains].map(([id,v]) => [id,v/n])),
-    ...(byUnit.size?{byUnit:average(byUnit)}:{}), ...(byStage.size?{byStage:average(byStage)}:{}) };
+    ...(byUnit.size?{byUnit:average(byUnit)}:{}), ...(byStage.size?{byStage:average(byStage)}:{}),
+    ...(leakedEnemies.size?{leakedEnemies:Object.fromEntries([...leakedEnemies].map(([id,count])=>[id,count/n]))}:{}),
+    ...(timeouts?{timeoutRate:timeouts/n}:{}) };
 }
 
 const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recommend,scoreRuns,profiles } from '../src/tactics/placement.js';
+import { explainLeaks } from '../src/tactics/runtime.js';
 
 const a={uid:1,name:'甲',x:2,y:2,dir:0};
 const tile=y=>({x:2,y});
@@ -74,6 +75,24 @@ test('per-unit and per-stage layer attribution is averaged per sample and keeps 
   assert.deepEqual(score.byStage,{battle:{A:1.5},prepEnd:{A:1.5}});
   assert.throws(()=>scoreRuns([{leaks:0,gains:{A:1},byUnit:{'1':{A:-1}}}]),/叠层归因数据异常/);
   assert.throws(()=>scoreRuns([{leaks:0,gains:{A:1},byStage:{battle:'bad'}}]),/叠层归因数据异常/);
+});
+test('leak attribution averages enemy types and distinguishes timeout from air leaks',()=>{
+  const timeout=scoreRuns([
+    {leaks:1,gains:{},leakedEnemies:{enemy_a:1},timeout:true},
+    {leaks:3,gains:{},leakedEnemies:{enemy_a:2,enemy_b:1},timeout:false},
+  ]);
+  assert.deepEqual(timeout.leakedEnemies,{enemy_a:1.5,enemy_b:0.5});
+  assert.equal(timeout.timeoutRate,0.5);
+  const raw={enemies:{enemy_a:{name:'甲',isFlyEnemy:false},enemy_b:{name:'乙',isFlyEnemy:true}}};
+  const timedOut=explainLeaks(timeout,raw);
+  assert.equal(timedOut.kind,'timeout');
+  assert.match(timedOut.summary,/均剩 2 只/);
+  assert.equal(timedOut.topLeaked[0].name,'甲');
+  assert.match(timedOut.details.join(' '),/甲 均1\.5只/);
+  const air=explainLeaks({leaks:2,leakedEnemies:{enemy_b:2},timeoutRate:0},raw);
+  assert.equal(air.kind,'air');
+  assert.match(air.summary,/对空火力不足/);
+  assert.equal(explainLeaks({leaks:0},raw),null);
 });
 test('cancellation stops publication of in-flight samples',async()=>{
   const controller=new AbortController();

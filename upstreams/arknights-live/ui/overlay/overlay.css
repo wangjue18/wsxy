@@ -3014,6 +3014,70 @@ body,
   font-size: 10px;
 }
 
+/* 推演给出的漏怪归因：时限、主要敌人类型，而不是只剩一个“均漏”数字。 */
+.wsyx-leak-why {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border-left: 2px solid #fb7185;
+  border-radius: 0 4px 4px 0;
+  background: rgba(225, 29, 72, 0.1);
+  color: #fecdd3;
+}
+.wsyx-leak-why.is-timeout {
+  border-left-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+}
+.wsyx-leak-why.is-air {
+  border-left-color: #60a5fa;
+  background: rgba(59, 130, 246, 0.11);
+  color: #bfdbfe;
+}
+.wsyx-leak-why-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.wsyx-leak-why-head > span {
+  flex-shrink: 0;
+  color: #fda4af;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.wsyx-leak-why.is-timeout .wsyx-leak-why-head > span {
+  color: #fcd34d;
+}
+.wsyx-leak-why.is-air .wsyx-leak-why-head > span {
+  color: #93c5fd;
+}
+.wsyx-leak-why-head strong {
+  font-weight: 800;
+}
+.wsyx-leak-why-line {
+  margin-top: 1px;
+  color: #e2e8f0;
+  font-size: 10px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.wsyx-detail .wsyx-leak-why {
+  margin-top: 6px;
+  padding: 6px 8px;
+}
+.wsyx-detail .wsyx-leak-why-head {
+  font-size: 12.5px;
+}
+.wsyx-detail .wsyx-leak-why-head > span {
+  font-size: 10.5px;
+}
+.wsyx-detail .wsyx-leak-why-line {
+  font-size: 11.5px;
+}
+
 /* 装备追踪：本机持久化清单；命中当前货架时在备战卡顶部用高亮告警。 */
 .wsyx-tracker {
   margin: 4px 0 2px;
