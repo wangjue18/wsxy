@@ -110,6 +110,9 @@ function intelFromEvent(event) {
         choices: strings(n?.choices),
       })).filter(n => n.text),
     })).filter(t => t.reason || t.advice),
+    shop: (Array.isArray(event.ctx?.shop) ? event.ctx.shop : [])
+      .filter(s => Number.isFinite(s?.i) && typeof s.n === 'string' && s.n)
+      .map(s => ({ i:s.i, n:s.n, kind:String(s.kind || ''), ...(Number.isFinite(s.p) ? { p:s.p } : {}) })),
     shopTargets: (Array.isArray(event.shopTargets) ? event.shopTargets : []).map(x => ({
       slot: x.slot, name: String(x.name || ''), round: x.round,
     })),

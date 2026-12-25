@@ -2940,6 +2940,69 @@ body,
   font-size: 12px;
 }
 
+/* 当前五格商店：只接实时休整期数据，不在战斗中显示。 */
+.wsyx-shop-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+.wsyx-shop-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 5px 1px 3px;
+  border: 1px solid rgba(252, 211, 77, 0.28);
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.08);
+  color: #f8fafc;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+.wsyx-shop-chip.is-item {
+  border-color: rgba(125, 211, 252, 0.34);
+  background: rgba(56, 189, 248, 0.07);
+}
+.wsyx-shop-slot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(252, 211, 77, 0.2);
+  color: #fde68a;
+  font-size: 9px;
+  font-weight: 800;
+}
+.wsyx-shop-chip.is-item .wsyx-shop-slot {
+  background: rgba(125, 211, 252, 0.16);
+  color: #7dd3fc;
+}
+.wsyx-shop-name {
+  font-weight: 700;
+}
+.wsyx-shop-kind {
+  color: #94a3b8;
+  font-size: 9.5px;
+}
+.wsyx-shop-price {
+  color: #fcd34d;
+  font-size: 10px;
+  font-weight: 800;
+}
+.wsyx-detail .wsyx-shop-chip {
+  gap: 5px;
+  padding: 2px 7px 2px 4px;
+  font-size: 12.5px;
+}
+.wsyx-detail .wsyx-shop-slot {
+  min-width: 18px;
+  height: 18px;
+  font-size: 10px;
+}
+
 @container (max-width: 260px) {
   .wsyx-leak-stats span:nth-child(3) {
     display: none;

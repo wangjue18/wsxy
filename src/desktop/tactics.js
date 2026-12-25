@@ -364,6 +364,15 @@ function wavePanel(view) {
   }
   if (view.waves.length<15) details.append(el('p','未收到完整开局计划，仅展示已知波次。'));
   const rounds=values=>values.map(r=>'R'+r).join(' / ');
+  const shop=Array.isArray(view.ctx?.shop)?view.ctx.shop:[];
+  if (shop.length) {
+    const line=group('wave-shop wave-stock',el('strong','当前商店'));
+    for (const s of shop) {
+      const kind=s.kind==='char'?'干员':s.kind==='item'||s.kind==='equipment'?'装备':'';
+      line.append(el('span','#'+(s.i+1)+' '+s.n+(kind?' · '+kind:'')+(Number.isFinite(s.p)?' · '+num(s.p)+' 金':'')));
+    }
+    box.append(line);
+  }
   if (view.shopTargets.length) {
     const line=group('wave-shop',el('strong','本轮商店可补'));
     for (const t of view.shopTargets) line.append(el('span','第 '+t.slot+' 格 · '+t.name+' → R'+t.round));

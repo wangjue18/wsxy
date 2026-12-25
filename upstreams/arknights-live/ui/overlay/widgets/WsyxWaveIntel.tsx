@@ -6,6 +6,10 @@ function roundLabel(rounds: number[]): string {
   return rounds.map((r) => `R${r}`).join('/');
 }
 
+function shopKind(kind: string): string {
+  return kind === 'char' ? '干员' : kind === 'item' || kind === 'equipment' ? '装备' : '';
+}
+
 function WaveRows({ waves }: { waves: WsyxTacticsWave[] }) {
   return (
     <div class="wsyx-wave-rows">
@@ -73,12 +77,31 @@ export function WsyxWaveIntel({ state, tactics, combat = false }: {
   }).filter((x) => Number.isFinite(x.next))
     .sort((a, b) => a.next - b.next || a.index - b.index)
     .map((x) => x.tip);
+  const shop = combat ? [] : intel.shop || [];
 
-  if ((!combat || !futureWaves.length) && !relevantTips.length) return null;
+  if ((!combat || !futureWaves.length) && !relevantTips.length && !shop.length) return null;
   const shownWaves = allWaves ? futureWaves : futureWaves.slice(0, 3);
   const shownTips = allTips ? relevantTips : relevantTips.slice(0, 2);
   return (
     <div class="wsyx-intel">
+      {shop.length > 0 && (
+        <section class="wsyx-intel-section wsyx-shop">
+          <div class="wsyx-intel-head">
+            <strong>本轮商店</strong>
+            <span>{shop.length} 格</span>
+          </div>
+          <div class="wsyx-shop-list">
+            {shop.map((s) => (
+              <span key={`${s.i}:${s.n}`} class={`wsyx-shop-chip is-${s.kind || 'other'}`}>
+                <span class="wsyx-shop-slot mono">{s.i + 1}</span>
+                <span class="wsyx-shop-name">{s.n}</span>
+                {shopKind(s.kind) && <span class="wsyx-shop-kind">{shopKind(s.kind)}</span>}
+                {Number.isFinite(s.p) && <b class="wsyx-shop-price mono">{s.p}金</b>}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
       {combat && futureWaves.length > 0 && (
         <section class="wsyx-intel-section">
           <div class="wsyx-intel-head">

@@ -73,12 +73,14 @@ test('view message carries portrait ids into the result and summons into the boa
 
 test('view carries WYX future waves and targeted advice; waiting during combat keeps the ready forecast', () => {
   let state=nextOverlay(null,{type:'opening',follow:true},1);
-  state=nextOverlay(state,{type:'view',revision:1,round:6,seat:3,profile:'quick',locked:[],ctx:{bondNames:{skillfulShip:'灵巧'},units:[]},
+  state=nextOverlay(state,{type:'view',revision:1,round:6,seat:3,profile:'quick',locked:[],ctx:{bondNames:{skillfulShip:'灵巧'},units:[],
+    shop:[{i:0,n:'艾丝黛尔',kind:'char',p:2},{i:4,n:'灵巧涡轮手套',kind:'item',p:2},{i:9,n:''}]},
     board,summons:[],
     waves:[{round:6,label:'频次',boss:'',enemies:[{name:'磨砻',count:12}]},{round:7,label:'致命',boss:'',enemies:[{name:'雪怪小队',count:8}]}],
     tips:[{reason:'致命 · 给关键位留保命手段',advice:'避免主输出和治疗一起承伤。',rounds:[7],warnings:['防冻结'],notes:[{text:'冰原卫法者倒下会施加寒冷',rounds:[7],choices:[]}],choices:['不退者之盾']}]},2);
   assert.equal(state.intel.waves.length,2);
   assert.equal(state.intel.tips[0].reason,'致命 · 给关键位留保命手段');
+  assert.deepEqual(state.intel.shop,[{i:0,n:'艾丝黛尔',kind:'char',p:2},{i:4,n:'灵巧涡轮手套',kind:'item',p:2}]);
   assert.deepEqual(state.intel.tips[0].rounds,[7]);
   assert.deepEqual(state.intel.tips[0].warnings,['防冻结']);
   state=nextOverlay(state,{type:'progress',revision:1,done:1,limit:12,seeds:2,profile:'quick',locked:[]},3);

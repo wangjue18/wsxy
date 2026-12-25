@@ -62,6 +62,7 @@ export interface WsyxTacticsTip {
 export interface WsyxTacticsIntel {
   waves: WsyxTacticsWave[];
   tips: WsyxTacticsTip[];
+  shop: Array<{ i: number; n: string; kind: string; p?: number }>;
   shopTargets?: Array<{ slot: number; name: string; round: number }>;
 }
 
