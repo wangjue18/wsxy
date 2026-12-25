@@ -366,7 +366,7 @@ function wavePanel(view) {
   }
   if (view.waves.length<15) details.append(el('p','未收到完整开局计划，仅展示已知波次。'));
   const rounds=values=>values.map(r=>'R'+r).join(' / ');
-  const shop=Array.isArray(view.ctx?.shop)?view.ctx.shop:[];
+  const shop=(Array.isArray(view.ctx?.shop)?view.ctx.shop:[]).filter(s=>s&&!s.sold&&s.n);
   if (shop.length) {
     const line=group('wave-shop wave-stock',el('strong','当前商店'));
     for (const s of shop) {

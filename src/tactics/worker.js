@@ -11,6 +11,7 @@ import { timeline, describe } from './replay.js';
 import { auditPredictions,compareForecast } from './prediction.js';
 import { forecast } from './forecast.js';
 import { profiles } from './placement.js';
+import { buildEquipmentSources } from './equipment-tracker.js';
 
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile='quick', revision=0, selected=0, locks=[];
@@ -85,7 +86,8 @@ async function select(index) {
   const board=entry.snapshot?.board.map(({uid,name,charId,x,y,dir})=>({uid,name,charId,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,locked:[...locks],board,summons,pinned,inventory,
+  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),
+    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,locked:[...locks],board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
   if (!effect && canBattle(entry)) await simulate();

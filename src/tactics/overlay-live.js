@@ -113,9 +113,17 @@ function intelFromEvent(event) {
         choices: strings(n?.choices),
       })).filter(n => n.text),
     })).filter(t => t.reason || t.advice),
-    shop: (Array.isArray(event.ctx?.shop) ? event.ctx.shop : [])
+    shop: (!event.ctx?.offerOpen && Array.isArray(event.ctx?.shop) ? event.ctx.shop : [])
       .filter(s => Number.isFinite(s?.i) && typeof s.n === 'string' && s.n)
-      .map(s => ({ i:s.i, n:s.n, kind:String(s.kind || ''), ...(Number.isFinite(s.p) ? { p:s.p } : {}) })),
+      .map(s => ({ i:s.i, n:s.n, kind:String(s.kind || ''), ...(Number.isFinite(s.p) ? { p:s.p } : {}),
+        ...(s.sold === true ? { sold:true } : {}) })),
+    equipmentCatalog: [...new Map((Array.isArray(event.ctx?.items) ? event.ctx.items : [])
+      .filter(item => typeof item?.name === 'string' && item.name && Number.isFinite(item.tier))
+      .map(item => [item.name, { name:item.name, tier:item.tier }]))].map(([, item]) => item)
+      .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name, 'zh-CN')),
+    equipmentSources: (Array.isArray(event.equipmentSources) ? event.equipmentSources : [])
+      .filter(x => typeof x?.operator === 'string' && Array.isArray(x.items))
+      .map(x => ({ operator:x.operator, items:strings(x.items), reasons:strings(x.reasons) })),
     shopTargets: (Array.isArray(event.shopTargets) ? event.shopTargets : []).map(x => ({
       slot: x.slot, name: String(x.name || ''), round: x.round,
     })),

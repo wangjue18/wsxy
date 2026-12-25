@@ -2992,6 +2992,17 @@ body,
   font-size: 10px;
   font-weight: 800;
 }
+.wsyx-shop-chip.is-sold {
+  opacity: 0.48;
+}
+.wsyx-shop-chip.is-sold .wsyx-shop-name {
+  text-decoration: line-through;
+}
+.wsyx-shop-sold {
+  color: #94a3b8;
+  font-size: 9.5px;
+  font-weight: 700;
+}
 .wsyx-detail .wsyx-shop-chip {
   gap: 5px;
   padding: 2px 7px 2px 4px;
@@ -3001,6 +3012,161 @@ body,
   min-width: 18px;
   height: 18px;
   font-size: 10px;
+}
+
+/* 装备追踪：本机持久化清单；命中当前货架时在备战卡顶部用高亮告警。 */
+.wsyx-tracker {
+  margin: 4px 0 2px;
+  padding: 4px 6px;
+  border: 1px solid rgba(125, 211, 252, 0.26);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.44);
+}
+.wsyx-tracker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.wsyx-tracker-head strong {
+  color: #bae6fd;
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+}
+.wsyx-tracker-head span {
+  color: #94a3b8;
+  font-size: 9.5px;
+}
+.wsyx-tracker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.wsyx-track-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 3px 1px 6px;
+  border: 1px solid rgba(252, 211, 77, 0.4);
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.14);
+  color: #fef3c7;
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.wsyx-track-chip button {
+  appearance: none;
+  border: none;
+  padding: 0 2px;
+  background: transparent;
+  color: #fda4af;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+.wsyx-track-chip button:hover {
+  color: #fff;
+}
+.wsyx-tracker-select {
+  display: block;
+  width: 100%;
+  height: 22px;
+  margin-top: 3px;
+  padding: 0 3px;
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  border-radius: 4px;
+  background: #0f1c2c;
+  color: #dbeafe;
+  font-family: inherit;
+  font-size: 10.5px;
+  outline: none;
+  cursor: pointer;
+}
+.wsyx-tracker-select option,
+.wsyx-tracker-select optgroup {
+  background: #0f1c2c;
+  color: #dbeafe;
+}
+@keyframes wsyx-track-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.55), 0 0 10px rgba(251, 146, 60, 0.26); }
+  50% { box-shadow: 0 0 0 2px rgba(253, 186, 116, 0.85), 0 0 18px rgba(251, 146, 60, 0.52); }
+}
+.wsyx-track-alert {
+  margin: 5px 0 4px;
+  padding: 6px 7px;
+  border: 1px solid #fb923c;
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgba(124, 45, 18, 0.94), rgba(76, 29, 149, 0.42));
+  animation: wsyx-track-pulse 1.5s ease-in-out infinite;
+}
+.wsyx-track-alert-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #fff7ed;
+  font-size: 12px;
+}
+.wsyx-track-alert-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fb923c;
+  color: #431407;
+  font-size: 12px;
+  font-weight: 900;
+}
+.wsyx-track-alert-head strong {
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+.wsyx-track-alert-count {
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid rgba(254, 215, 170, 0.6);
+  border-radius: 9px;
+  color: #fed7aa;
+  font-size: 10px;
+}
+.wsyx-track-hit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
+  margin-top: 4px;
+  padding: 3px 5px;
+  border-left: 2px solid #fdba74;
+  border-radius: 0 4px 4px 0;
+  background: rgba(255, 247, 237, 0.1);
+  color: #ffedd5;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.wsyx-track-slot {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #fb923c;
+  color: #431407;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.wsyx-track-hit-main b {
+  color: #fff;
+  font-weight: 900;
+}
+.wsyx-track-reason {
+  flex-basis: 100%;
+  padding-left: 1px;
+  color: #fde68a;
+  font-size: 9.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 @container (max-width: 260px) {

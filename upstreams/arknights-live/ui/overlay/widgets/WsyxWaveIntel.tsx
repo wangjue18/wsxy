@@ -92,11 +92,13 @@ export function WsyxWaveIntel({ state, tactics, combat = false }: {
           </div>
           <div class="wsyx-shop-list">
             {shop.map((s) => (
-              <span key={`${s.i}:${s.n}`} class={`wsyx-shop-chip is-${s.kind || 'other'}`}>
+              <span key={`${s.i}:${s.n}`} class={`wsyx-shop-chip is-${s.kind || 'other'}${s.sold ? ' is-sold' : ''}`}>
                 <span class="wsyx-shop-slot mono">{s.i + 1}</span>
                 <span class="wsyx-shop-name">{s.n}</span>
-                {shopKind(s.kind) && <span class="wsyx-shop-kind">{shopKind(s.kind)}</span>}
-                {Number.isFinite(s.p) && <b class="wsyx-shop-price mono">{s.p}金</b>}
+                {s.sold ? <span class="wsyx-shop-sold">已售</span> : <>
+                  {shopKind(s.kind) && <span class="wsyx-shop-kind">{shopKind(s.kind)}</span>}
+                  {Number.isFinite(s.p) && <b class="wsyx-shop-price mono">{s.p}金</b>}
+                </>}
               </span>
             ))}
           </div>

@@ -63,8 +63,10 @@ export interface WsyxTacticsTip {
 export interface WsyxTacticsIntel {
   waves: WsyxTacticsWave[];
   tips: WsyxTacticsTip[];
-  shop: Array<{ i: number; n: string; kind: string; p?: number }>;
+  shop: Array<{ i: number; n: string; kind: string; p?: number; sold?: boolean }>;
   shopTargets?: Array<{ slot: number; name: string; round: number }>;
+  equipmentSources?: Array<{ operator: string; items: string[]; reasons: string[] }>;
+  equipmentCatalog?: Array<{ name: string; tier: number }>;
 }
 
 export type WsyxTacticsStatus = 'waiting' | 'loading' | 'running' | 'ready' | 'error' | 'stopped' | 'inactive';
