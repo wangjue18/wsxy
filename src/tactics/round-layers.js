@@ -47,7 +47,14 @@ function makeFakeMatch(gd, snapshot, dispatcher) {
     chessExcluded: () => false, markPrivate() {},
     deployMapFor: () => ({}), deployFieldOf: () => 'normal',
     pool: { has: () => false, left: () => 0 },
-    itemPool: { canGain: () => false },
+    // Band/operator grants (e.g. band_jesica giving 寻呼模块 at round 4) call the
+    // ordinary acquireItem path. It reads the real item pool API even when the
+    // grant passes requirePool:false. Layer replay is not a shop simulation:
+    // allow the granted item into the shadow hand so its onGain hooks can run.
+    itemPool: {
+      cap: () => null, need: () => 1, held: () => 0, rawLeft: () => Infinity,
+      left: () => Infinity, canGain: () => true, owe: () => 0, repay: () => 0, pick: () => null,
+    },
     rules: undefined,
     dispatcher,
   };

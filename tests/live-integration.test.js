@@ -145,6 +145,23 @@ test('round-boundary layer gains use real content handlers and respond to placem
   } finally { await rt.close?.(); }
 });
 
+test('round-boundary replay supports band jessica item grants at round four',{skip:!root,timeout:30000},async()=>{
+  const paths=layout(root);
+  const rt=await loadRuntime(paths,'V3_1_1');
+  try {
+    const rows=timeline(paths,join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-single-full.jsonl'));
+    const row=rows.find(r=>r.entry.snapshot?.phase==='prep' && r.entry.snapshot.round===3 && r.entry.snapshot.isSelf);
+    assert.ok(row,'缺少第3回合休整期夹具');
+    const snap={...checkEntry(row.entry).snapshot,bandId:'band_jesica',commandEffectId:'aceffect_band_18'};
+    const {gd}=rt.spec.getGameData(rt.ctx,snap.modeId);
+    const result={unitsEnd:snap.board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+    const ledger=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result);
+    assert.equal(typeof ledger.gains,'object');
+    assert.equal(typeof ledger.byUnit,'object');
+    assert.equal(typeof ledger.byStage,'object');
+  } finally { await rt.close?.(); }
+});
+
 test('DIY and transfer bondList operators count as 炎 in battle and round layers',{skip:!root,timeout:60000},async()=>{
   const paths=layout(root);
   const rt=await loadRuntime(paths,'V3_1_1');
