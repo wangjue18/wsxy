@@ -6,10 +6,20 @@ const draws=new Set(['简易通讯机','拟态物质','三连发现','信标','�
 // Model only equal-weight draws over a known window. Keep duplicate shop slots.
 // No estimated percentages for command rolls, mixed refreshes or unknown weights.
 export function targetChance(result,wanted) {
-  if (result.values) return result.values.includes(wanted) ? 1 : 0;
+  return anyTargetChance(result,new Set([wanted]));
+}
+
+export function planChance(name,result,plan) {
+  if (!plan || !draws.has(name) || !['certain','conditional','open'].includes(result.status)) return null;
+  const targets=new Set(name==='一次性促销券' ? plan.equipment : plan.wanted);
+  return targets.size ? anyTargetChance(result,targets) : null;
+}
+
+function anyTargetChance(result,targets) {
+  if (result.values) return result.values.some(x=>targets.has(x)) ? 1 : 0;
   let miss=1;
   for (const {values,take,repeat} of result.groups) {
-    const n=values.length, hits=values.filter(x=>x===wanted).length;
+    const n=values.length, hits=values.filter(x=>targets.has(x)).length;
     if (!hits || !take) continue;
     if (repeat && take>1) return null;
     for (let i=0;i<take;i++) miss*=Math.max(0,n-hits-i)/(n-i);

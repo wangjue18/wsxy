@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {targetChance,targetRoutes,optionCoverage,auditPredictions,compareForecast} from '../src/tactics/prediction.js';
+import {planChance,targetChance,targetRoutes,optionCoverage,auditPredictions,compareForecast} from '../src/tactics/prediction.js';
 
 const unit=(name,uid,tier=2)=>({id:name,name,uid,bonds:['A'],tier});
 const a=unit('甲',1),b=unit('乙',2),c=unit('丙',3),d=unit('丁',4);
@@ -54,4 +54,14 @@ test('audit counts original pre-use states only and distinguishes unknown, uniqu
   assert.deepEqual(stats[1].coverage,{n:1,hit:1});
   assert.deepEqual(stats[1].certain,{n:0,hit:0});
   assert.ok(!JSON.stringify(stats).includes('甲'));
+});
+
+test('phase targets use the union of matching slots, separate equipment and skip unknown distributions',()=>{
+  const plan={wanted:['甲','乙','甲'],equipment:['丙']};
+  const result={status:'open',groups:[g(['甲','甲','乙','丙','丁'],2)]};
+  assert.equal(planChance('紧急调度券',result,plan),.9);
+  assert.ok(Math.abs(planChance('一次性促销券',result,plan)-.4)<1e-12);
+  assert.equal(planChance('人事部记录',result,plan),null);
+  assert.equal(planChance('信标',result,null),null);
+  assert.equal(planChance('拟态物质',{status:'certain',values:['乙']},plan),1);
 });

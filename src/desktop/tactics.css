@@ -83,3 +83,5 @@
 .validation:not(:empty) { overflow-x:auto; background:var(--panel); padding:8px 14px; border:1px solid var(--line); border-radius:10px; margin-bottom:14px; }
 .validation table { min-width:435px; font-variant-numeric:tabular-nums; }
 .diff { font-size:12px; margin:10px 0 4px; color:var(--tone); }
+.battle-scroll { overflow-x:auto; }
+.battle-scroll table { min-width:760px; }

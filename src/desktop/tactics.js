@@ -1,4 +1,5 @@
-import { targetRoutes } from '../tactics/prediction.js';
+import { sortBattleRows } from '../core/battle.js';
+import { targetRoutes, planChance } from '../tactics/prediction.js';
 import { references, planAt } from '../core/lineup.js';
 import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
 import { profiles,rankLayouts,targetGain,meetsRiskCap } from '../tactics/placement.js';
@@ -242,6 +243,8 @@ function forecasts(view,command) {
         el('small',statusNames[value.status]),el('span',short));
       panel.append(header,el('p',value.reason));
       if (name==='驮兽储蓄罐') panel.append(el('p','也称“驼兽储存罐”'));
+      const chance=planChance(name,value,view.plan);
+      if (chance!==null) panel.append(el('p','结果或选项中至少出现一个阶段目标 · 当前池等权估算 '+pct(chance),'target-text'));
       if (value.gift) panel.append(el('p',value.gift,'tip'));
       for (const g of value.groups) {
         panel.append(el('h3',g.label+(g.take?' · 取 '+g.take+(g.repeat?'，可重复':''):'')),
@@ -315,14 +318,20 @@ function referencePanel(view,refs,id,change) {
       const table=el('table'), head=el('tr');
       const format=v=>typeof v==='number' ? num(v) : '—';
       evidence.append(el('strong',record.title+' · '+format(record.duration)+' 秒'));
-      for (const title of ['干员','总伤害','有效伤害','平均 DPS','平均 HPS','覆盖']) head.append(el('th',title));
-      table.append(head);
-      for (const r of record.rows) {
-        const tr=el('tr');
-        for (const v of [r.name,format(r.damage),format(r.effectiveDamage),format(r.dps),format(r.hps),r.coverage]) tr.append(el('td',v));
-        table.append(tr);
+      const columns=[['damage','总伤害'],['effectiveDamage','有效伤害'],['healing','总治疗'],
+        ['shield','吸盾'],['dps','平均 DPS'],['hps','平均 HPS']];
+      for (const title of ['干员',...columns.map(c=>c[1]),'覆盖']) head.append(el('th',title));
+      function renderRows(key) {
+        table.replaceChildren(head);
+        for (const r of sortBattleRows(record.rows,key)) {
+          const tr=el('tr');
+          for (const v of [r.name,...columns.map(([field])=>format(r[field])),r.coverage]) tr.append(el('td',v));
+          table.append(tr);
+        }
       }
-      evidence.append(table);
+      const order=select('实战统计排序',[['','原始顺序'],...columns.map(([k,t])=>[k,t+' 降序'])],'',renderRows);
+      renderRows('');
+      evidence.append(order,group('battle-scroll',table));
     }
     box.append(evidence);
   }
