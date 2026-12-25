@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rankLayouts,verifyLayouts,targetGain,profiles} from '../src/tactics/placement.js';
+import {meetsRiskCap,rankLayouts,verifyLayouts,targetGain,profiles} from '../src/tactics/placement.js';
 import {Session} from '../src/desktop/session.js';
 
 const score=(y,leaks,A,B,changes=1)=>({
@@ -58,4 +58,22 @@ test('worker accepts bounded re-ranking parameters only and owns all simulated b
   session.command('verify',{bond:'A',cap:'guard',revision:3,board:['forged']});
   assert.equal(sent[0].bond,'A');assert.equal(sent[0].cap,'guard');
   assert.ok(!Object.hasOwn(sent[0],'board'));
+});
+
+test('limit worst leaks alone or alongside mean and recheck on fresh runs',async()=>{
+  const spike={...score(6,1,20,0),worst:6};
+  const steady={...score(7,4,10,0),worst:4};
+  const pool=[base,spike,steady,focus];
+  assert.equal(rankLayouts(pool,{cap:'baseline'}).stack,spike);
+  const worst=rankLayouts(pool,{cap:'worst'});
+  assert.equal(worst.guard,spike);
+  assert.equal(worst.stack,steady);
+  const both=rankLayouts(pool,{cap:'both',bond:'A'});
+  assert.equal(both.stack,focus);
+  assert.equal(both.eligible,2);
+  const {results}=await verifyLayouts(pool,{cap:'both',bond:'A'},async ([unit],seeds)=>
+    seeds.map((_,i)=>({leaks:unit.y===5 ? (i===0?5:0) : 2,gains:{}})));
+  assert.ok(results.stack.leaks<results.baseline.leaks);
+  assert.equal(meetsRiskCap(results.stack,results.baseline,results.guard,'both'),false);
+  assert.equal(meetsRiskCap(results.stack,results.baseline,results.guard,'worst'),false);
 });

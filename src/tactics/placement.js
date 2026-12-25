@@ -103,7 +103,18 @@ export function scoreRuns(runs) {
 }
 
 const guardOrder = (a,b) => a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers || a.changes-b.changes;
-export const riskCaps = Object.freeze(['any','baseline','guard']);
+export const riskCaps = Object.freeze(['any','baseline','guard','worst','both']);
+
+export function meetsRiskCap(score,baseline,guard,cap) {
+  switch (cap) {
+    case 'any': return true;
+    case 'guard': return score.leaks <= guard.leaks;
+    case 'baseline': return score.leaks <= baseline.leaks;
+    case 'worst': return score.worst <= baseline.worst;
+    case 'both': return score.leaks <= baseline.leaks && score.worst <= baseline.worst;
+    default: throw Error('无效的摆位筛选条件');
+  }
+}
 export function targetGain(score,bond) {
   return bond ? (Object.hasOwn(score.byBond,bond) ? score.byBond[bond] : 0) : score.layers;
 }
@@ -112,10 +123,9 @@ export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
   if (!scores.length || !riskCaps.includes(cap)) throw Error('无效的摆位筛选条件');
   if (bond && !scores.some(s=>Object.hasOwn(s.byBond,bond))) throw Error('所选盟约在当前搜索中无记录');
   const guard = scores.toSorted(guardOrder)[0];
-  const ceiling = cap==='baseline' ? scores[0].leaks : cap==='guard' ? guard.leaks : Infinity;
   const gain = score=>targetGain(score,bond);
   const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers;
-  const ranked = scores.filter(s=>s.leaks<=ceiling).sort((a,b)=>order(a,b) || a.changes-b.changes);
+  const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || a.changes-b.changes);
   const best = ranked[0];
   const stack = ranked.find(x=>x!==guard && order(x,best)===0 && (display || x.changes===best.changes)) || best;
   return { guard, stack, same:guard === stack, eligible:ranked.length, bond, cap,

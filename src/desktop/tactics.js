@@ -1,7 +1,7 @@
 import { targetRoutes } from '../tactics/prediction.js';
 import { references, planAt } from '../core/lineup.js';
 import { effects, effectName, forecast, upgrades, exampleDraw, narrowTargets } from '../tactics/forecast.js';
-import { profiles,rankLayouts,targetGain } from '../tactics/placement.js';
+import { profiles,rankLayouts,targetGain,meetsRiskCap } from '../tactics/placement.js';
 
 const el=(tag,text,cls)=>{
   const n=document.createElement(tag);
@@ -78,7 +78,7 @@ function boards(result,view) {
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
   const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
-  if (result.cap!=='any') box.append(el('p','符合叠层方案平均漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
+  if (result.cap!=='any') box.append(el('p','符合叠层方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
   }
@@ -96,8 +96,9 @@ const statusNames={inclusion:'条件下必含',certain:'规则确定',conditiona
 function searchPanel(raw,view,verify) {
   const chart=group(''), report=group('validation');
   const filters={bond:'',cap:'any'};
-  const cap=select('叠层方案平均漏怪限制',[
-    ['any','不限平均漏怪'],['baseline','平均漏怪不高于原位'],['guard','只看平均漏怪最少的摆位']
+  const cap=select('叠层方案漏怪限制',[
+    ['any','不限漏怪'],['baseline','平均漏怪不高于原位'],['guard','只看平均漏怪最少的摆位'],
+    ['worst','单次最多漏怪不高于原位'],['both','平均和单次最多漏怪均不高于原位']
   ],filters.cap,value=>{filters.cap=value;refresh();});
   const bond=select('目标盟约',[],'',value=>{filters.bond=value;refresh();});
   const check=btn('独立复测',()=>verify(filters));
@@ -137,7 +138,7 @@ function searchPanel(raw,view,verify) {
     const flags=[];
     if (results.guard.leaks>results.baseline.leaks) flags.push('漏怪方案高于原位');
     if (targetGain(winner,filters.bond)<targetGain(results.baseline,filters.bond)) flags.push('叠层方案低于原位');
-    if (filters.cap!=='any' && winner.leaks>results[filters.cap].leaks) flags.push('叠层方案超过漏怪限制');
+    if (!meetsRiskCap(winner,results.baseline,results.guard,filters.cap)) flags.push('叠层方案超过漏怪限制');
     report.replaceChildren(table,el('p',total+' 个不同摆位各复测 '+seeds+' 次，使用另一批固定模拟条件。相同摆位共用结果。下方保留原搜索评分。'));
     if (flags.length) report.append(el('p','复测提示　'+flags.join('，'),'tip'));
   }
