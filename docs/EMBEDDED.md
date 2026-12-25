@@ -2,7 +2,7 @@
 
 本分支把 Arknights Live 与 StrongholdAssistant 都变成 WSYX 自有的可修改上游：源码、构建和打包都在本仓库内完成，最终用户只解压并运行 WSYX，不再下载或配置 `arknights-live.exe`、`StrongholdAssistant.exe`，不再安装 Node.js/.NET，也不再给自己的 Live 源码打实时导出补丁。
 
-当前实现范围是 **Arknights Live v0.3.1** 与 **StrongholdAssistant v1.5.0**。ArkDPS 尚未内置，仍按原方式由用户按需配置；其非商业许可是否允许随包再分发需另行确认。
+当前实现范围是 **Arknights Live v0.3.1** 与 **StrongholdAssistant v1.5.0**。ArkDPS 的程序本体尚未内置（非商业许可是否允许随包再分发需另行确认）；打包版仅提供已内置的 BattleRecord 历史摘要导入，隐藏 ArkDPS 外部程序选择/启动入口，最终用户不需要下载任何 exe。开发态仍保留可选外部入口。
 
 ## 源码 fork
 
@@ -121,3 +121,7 @@ Remove-Item Env:WSYX_TEST_LIVE
 - 本机验证：从 vendored fork 用全新 .NET 8.0.428 SDK 构建成功；最终 ZIP 解压后 `embeddedModules({resourcesPath})` 返回两个模块均为 `canLaunch:true`，SA 为 `mode:"bundled"`；启动解压包内的 `resources/upstreams/stronghold-assistant/StrongholdAssistant.exe`，宿主进程响应正常，窗口标题为「高效雅雅·卫戍协议助手」，WebView2 界面加载成功（日志显示导航完成并返回干员/装备等各目录数量）。
 - 注意：测试机器上该程序检测到 `RunAsAdmin` 设置后以提升权限运行，普通权限命令行无法结束它；本次测试进程已通过 WMI 终止。真实游戏识别/覆盖/自动操作未在本次冒烟中验证，UI 黑屏截图只是权限隔离的截图表现，日志证明 WebView2 已加载。
 - 许可：StrongholdAssistant 为 GPL-3.0-only。对外分发自包含二进制须履行 GPL 源码与许可义务；其数据/模型/素材按上游 NOTICE/ASSETS 说明使用，不擅自添加 AlphaArk 原始权重。ArkDPS 仍未处理或内置。
+
+## 打包态的 ArkDPS 呈现
+
+`main.js` 在主进程 `app.isPackaged` 为真时把 `packaged:true` 放进界面 state。`renderer.js` 对 `ark-dps` 且未内置的模块在打包态显示「历史导入已内置 · 独立程序未内置（可选）」：保留「导入历史」按钮，不再显示「选择程序」「启动上游」或「未配置上游程序」。历史解析与摘要代码仍是 WSYX 自有实现，不依赖 ArkDPS 安装。开发态 `packaged:false` 时保持原有外部入口。

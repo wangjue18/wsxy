@@ -11,7 +11,8 @@ WSYX 卫戍协议作战工作台  |  Windows x64 免安装版
 6. StrongholdAssistant 也已内置：在“模块管理 → StrongholdAssistant”点击“启动内置程序”，
    会直接打开随包的自包含程序，无需寻找 exe 或安装运行库。它需要系统自带的 WebView2；
    识别/叠加游戏窗口等功能仍由它自己的窗口提供，部分机器上按它自己的设置可能请求管理员权限。
-7. 只有 ArkDPS 仍是可选的外部模块，尚未内置；它的历史文件可以直接导入，程序入口需另行获取。
+7. ArkDPS 的程序本体未内置于发行包（非商业许可待确认）；它的 BattleRecord JSON 历史文件可直接导入，
+   打包版不显示下载或配置 ArkDPS exe 的入口。最终用户使用本包不需要另行获取任何上游程序。
 
 本包已内置修改后的 Arknights Live（GPL-3.0-or-later，见其 LICENSE 与 WSYX-FORK-NOTICE.txt）
 和自包含的 StrongholdAssistant v1.5.0（GPL-3.0-only，见其 LICENSE、NOTICE 与 licenses/），

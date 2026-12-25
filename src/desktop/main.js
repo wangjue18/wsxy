@@ -25,7 +25,7 @@ app.whenReady().then(()=>{
     webPreferences:{preload:join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
-  handler('state',async()=>({plugins:registry.list(),embedded:embeddedModules(),...await store.read()}));
+  handler('state',async()=>({plugins:registry.list(),embedded:embeddedModules(),packaged:app.isPackaged,...await store.read()}));
   handler('choose-exe',async id=>{
     const p=registry.get(id);
     if(embeddedUpstream(id)) throw Error(p.name+' 已内置于 WSYX，无需选择外部程序');

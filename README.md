@@ -6,7 +6,7 @@
 
 右键 ZIP 选择「全部解压」，再双击文件夹内的 **WSYX.exe**。保留同目录的资源和 DLL。内含 Electron、从自有 fork 构建的 **Arknights Live v0.3.1**，以及自包含发布的 **StrongholdAssistant v1.5.0**。无需安装 Node.js 或 .NET，无需另行下载、配置 Arknights Live / StrongholdAssistant，也无需给上游源码打实时导出补丁。程序未做 Windows 代码签名，配置和历史摘要保存在当前用户目录。
 
-只有 ArkDPS 仍是可选外部模块，尚未内置（其非商业许可需要先确认是否允许再分发）；BattleRecord JSON 历史文件导入不要求先安装它。
+ArkDPS 的程序本体未内置（其非商业许可需要先确认是否允许再分发）；打包版只提供已内置的 BattleRecord JSON 历史摘要导入，不再显示下载或配置外部 exe 的入口。
 
 [Codex 交接说明](docs/HANDOFF.md) 包含已提交阶段、测试方法、已知问题和后续工作。当前源码可使用分阶段阵容计划与关联实战对照，反查随机目标、核对回放结果，并按盟约和漏怪上限筛选方案、独立复测。
 
@@ -20,7 +20,7 @@
 
 ## 模块与边界
 
-- 一个独立设计的 Windows 桌面工作台。Arknights Live 与 StrongholdAssistant 均已内置并由 WSYX 自动定位；只有 ArkDPS 保留可选的外部程序选择与启动入口。
+- 一个独立设计的 Windows 桌面工作台。Arknights Live 与 StrongholdAssistant 均已内置并由 WSYX 自动定位；ArkDPS 在打包版只保留历史摘要导入。开发运行（非打包态）仍保留可选的外部程序选择与启动入口，供开发者对照。
 - 内置 Arknights Live 是 [upstreams/arknights-live](upstreams/arknights-live) 下的自有 fork，基线为上游 `d0ad634639818660bf15aa88abaeb30b249950cb`（v0.3.1）。主进程只有一处行为改动：供 WSYX 启动时开启的只读导出钩子；另外在打包配置中补充了首领评测脚本、引擎/数据与 CommonJS 作用域文件。详见 [内置上游说明](docs/EMBEDDED.md)。
 - 内置 StrongholdAssistant 是 [upstreams/stronghold-assistant](upstreams/stronghold-assistant) 下的上游 v1.5.0 fork（基线提交 `7deea81f2eca54d3bf0c5391ed3ef67f1a48d981`），保留上游运行时行为，由 .NET 8 SDK 自包含发布并随包携带数据、界面、许可证与 VC++ 运行库。它运行时需要系统 WebView2（Windows 11 自带，Windows 10 通常已装）；在部分机器上按它自己的设置会请求管理员权限以识别/叠加游戏窗口。
 - Arknights Live JSONL、StrongholdAssistant MatchRecord JSON（单条或数组）、ArkDPS BattleRecord JSON 的历史摘要导入。
@@ -47,7 +47,7 @@ npm start
 - `npm run build:stronghold` 需要 .NET 8 SDK（不在 PATH 时可用 `WSYX_DOTNET` 指向 `dotnet.exe`）、Node.js 22+ 与 Windows x64。它构建 Svelte 界面、`dotnet publish` 自包含宿主和命令行、编译小启动器、复制许可与 VC++ 运行库并裁剪非 Windows 运行时，产物在 `upstreams/stronghold-assistant/out/embed-publish/`，不入库。`npm run build:upstreams` 依次执行两者。
 - `npm start` 时 WSYX 会自动使用仓库内两个 fork 的构建产物；`WSYX_LIVE_ROOT` 仅作为开发期对照其他 Live 源码目录的临时覆盖，打包后的程序完全忽略它和用户旧配置。
 
-只有 ArkDPS 作为外部可选模块保留，从原项目发布页按需获取：[ArkDPS](https://github.com/ChildeRolando/ArkDPS/releases)。它不会自动启动，工作台也不会验证其是否已连接游戏。内置 Live 的引擎、模拟器与评测脚本来自包内固定可信路径；打包态不再执行用户选择目录中的引擎代码。
+ArkDPS 的程序本体未内置。打包版隐藏了它的外部程序选择/启动按钮，只保留已内置的历史导入；开发态仍可从原项目发布页按需获取 [ArkDPS](https://github.com/ChildeRolando/ArkDPS/releases) 作为对照，它不会自动启动，工作台也不会验证其是否已连接游戏。最终用户使用打包版不需要下载任何上游 exe。内置 Live 的引擎、模拟器与评测脚本来自包内固定可信路径；打包态不再执行用户选择目录中的引擎代码。
 
 在模块管理中导入对应历史文件（每文件最大 64 MiB），随后从历史与复盘中选择记录查看摘要或手动关联。历史摘要中的 Live 记录仅统计帧数与时长，战术页另行读取源文件。StrongholdAssistant 只接受 MatchRecord 结构。ArkDPS 支持 schema_version=1 的基础字段，复杂版本/结算还原尚待实测。导入源文件保持不变，工作台仅保存规范摘要（包括来自源文件的干员名称、阵容名等），不上传历史或认证数据。
 

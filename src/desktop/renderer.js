@@ -18,17 +18,21 @@ function modules(){
   const grid=E('div',undefined,'grid');
   for(const p of state.plugins){
     const embedded=state.embedded?.[p.id];
+    const historyOnly=state.packaged&&!embedded&&p.id==='ark-dps';
     const card=E('article',undefined,'card');
-    card.append(E('h2',p.name),E('p',p.version+' · '+p.license,'tag'),E('p',embedded?'已内置（随 WSYX 分发）':state.paths[p.id]?'已配置（未验证连接）':'未配置上游程序'));
+    card.append(E('h2',p.name),E('p',p.version+' · '+p.license,'tag'),E('p',embedded?'已内置（随 WSYX 分发）':historyOnly?'历史导入已内置 · 独立程序未内置（可选）':state.paths[p.id]?'已配置（未验证连接）':'未配置上游程序'));
     const list=E('ul');for(const cap of p.capabilities)list.append(E('li',cap));
-    const description=embedded?p.id==='arknights-live'?'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':p.id==='stronghold-assistant'?'完整的自包含程序随 WSYX 分发，无需另行下载、配置 .NET 或选择 exe；点击「启动内置程序」由它打开自己的窗口，历史文件也可直接导入。':'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':p.id==='arknights-live'?'战术推演使用本机 Live 引擎。支持回放和可选源码版实时桥接。':'支持独立启动与历史摘要导入。';
+    const description=embedded?p.id==='arknights-live'?'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':p.id==='stronghold-assistant'?'完整的自包含程序随 WSYX 分发，无需另行下载、配置 .NET 或选择 exe；点击「启动内置程序」由它打开自己的窗口，历史文件也可直接导入。':'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':historyOnly?'BattleRecord JSON 历史摘要导入已内置，无需安装 ArkDPS。独立的 ArkDPS 桌面程序未内置于发行包，WSYX 的战术推演与历史功能也不依赖它。':p.id==='arknights-live'?'战术推演使用本机 Live 引擎。支持回放和可选源码版实时桥接。':'支持独立启动与历史摘要导入。';
     card.append(E('h3','上游功能范围'),list,E('p',description));
     const actions=E('div',undefined,'actions');
-    const launch=button(embedded?'启动内置程序':'启动上游',()=>run(()=>api.launch(p.id)));
-    launch.disabled=embedded?!embedded.canLaunch:!state.paths[p.id];
-    if(embedded&&!embedded.canLaunch)launch.title='内置程序未完整构建';
-    if(!embedded)actions.append(button('选择程序',()=>run(()=>api.chooseExe(p.id))));
-    actions.append(launch,button('导入历史',()=>run(async()=>{const r=await api.importRecords(p.id);return r?'新增 '+r.added+'，补充阵容 '+(r.updated||0)+'，重复 '+r.duplicates:'已取消导入'}),'primary'));
+    if(!historyOnly){
+      const launch=button(embedded?'启动内置程序':'启动上游',()=>run(()=>api.launch(p.id)));
+      launch.disabled=embedded?!embedded.canLaunch:!state.paths[p.id];
+      if(embedded&&!embedded.canLaunch)launch.title='内置程序未完整构建';
+      if(!embedded)actions.append(button('选择程序',()=>run(()=>api.chooseExe(p.id))));
+      actions.append(launch);
+    }
+    actions.append(button('导入历史',()=>run(async()=>{const r=await api.importRecords(p.id);return r?'新增 '+r.added+'，补充阵容 '+(r.updated||0)+'，重复 '+r.duplicates:'已取消导入'}),'primary'));
     card.append(actions);grid.append(card);
   }
   content.append(grid);

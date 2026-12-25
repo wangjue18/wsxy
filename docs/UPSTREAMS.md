@@ -2,13 +2,13 @@
 
 本分支改变了上游交付方式：不再只做外部适配器，而是把 [Arknights Live](https://github.com/c-x-b/arknights-live) 的 GPL-3.0-or-later 源码固定到 `d0ad634639818660bf15aa88abaeb30b249950cb`（v0.3.1，main，2026-12-24）并纳入 [upstreams/arknights-live](../upstreams/arknights-live) 作为自有 fork；同时把 [StrongholdAssistant](https://github.com/LBEILC/StrongholdAssistant) 的 GPL-3.0-only v1.5.0 源码固定到 `7deea81f2eca54d3bf0c5391ed3ef67f1a48d981`（main，`Release v1.5.0`）并纳入 [upstreams/stronghold-assistant](../upstreams/stronghold-assistant) 作为自有 fork。WSYX 从 fork 源码构建 Live 引擎/模拟器/原生工具/完整 sidecar，并用 .NET 8 SDK 自包含发布 StrongholdAssistant，一起随 WSYX 安装包分发；最终用户不需要另行下载或配置这两个上游。具体修改、构建与范围见 [内置上游说明](EMBEDDED.md)。
 
-ArkDPS 本阶段仍未内置、未复制或再分发其源码/二进制：仍只有用户自己导入 BattleRecord JSON 的历史摘要与可选外部程序入口。它的 Tim23333 Non-Commercial Software License 1.0 是否允许随包再分发尚未确认，未确认前不得打包。工作台的战术引擎不再加载用户机器上任意外部 Live 目录。
+ArkDPS 本阶段仍未内置、未复制或再分发其源码/二进制。打包版只提供已内置的 BattleRecord JSON 历史摘要导入，并在模块管理隐藏外部程序的选择/启动入口，因此最终用户无需下载任何上游 exe；开发态（非打包运行）仍保留可选的外部程序入口用于对照。它的 Tim23333 Non-Commercial Software License 1.0 是否允许随包再分发尚未确认，未确认前不得打包。工作台的战术引擎不再加载用户机器上任意外部 Live 目录。
 
 | 项目 | 参考版本 | 技术栈 | 许可 | 本分支状态 |
 |---|---|---|---|---|
 | [Arknights Live](https://github.com/c-x-b/arknights-live) | v0.3.1 | TypeScript、Electron、Preact、C、Stronghold-Protocol | GPL-3.0-or-later（README/LICENSE） | 自有 fork 源码入库，编译产物随 WSYX 内置分发 |
 | [StrongholdAssistant](https://github.com/LBEILC/StrongholdAssistant) | v1.5.0 | C#/.NET 8、WPF、WebView2、Svelte 5/TS | GPL-3.0-only（README；旧贡献另见 NOTICE） | 自有 fork 构建源码入库，.NET 自包含程序随 WSYX 内置分发 |
-| [ArkDPS](https://github.com/ChildeRolando/ArkDPS) | main（2026-12-17 push） | Python、.NET 10、桌面桥 | Tim23333 Non-Commercial Software License 1.0 | 仍为外部可选模块；再分发许可待确认，未内置 |
+| [ArkDPS](https://github.com/ChildeRolando/ArkDPS) | main（2026-12-17 push） | Python、.NET 10、桌面桥 | Tim23333 Non-Commercial Software License 1.0 | 程序本体未内置；打包版只保留已内置历史导入，开发态保留可选外部入口；再分发许可待确认 |
 
 StrongholdAssistant 的 src/replay/vendor/arknights-live 已纳入 Live 状态解析，后续应尽量复用一个兼容的卫戍协议状态链路，不重复采集。其 v1.5.0 发布说明明确不随包发布 AlphaArk 原始权重；本次只纳入其公开仓库跟踪的构建与运行文件，不擅自引入额外模型或权重。DPS 的统计能力及版本依赖不同于旁路状态链路，在许可与集成方案明确前保持外部工具独立。
 
