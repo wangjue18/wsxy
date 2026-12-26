@@ -160,7 +160,7 @@ function build(runtime,snapshot) {
   return result;
 }
 
-function battleEvaluator(runtime,snapshot,original,base,roster) {
+function battleEvaluator(runtime,snapshot,original,base,roster,assumptions) {
   return async (board,seeds,abort) => {
     const candidate = board === original ? snapshot : placeRoster(snapshot,board);
     let bonds;
@@ -181,20 +181,25 @@ function battleEvaluator(runtime,snapshot,original,base,roster) {
     // counts the whole round, not just the fight.
     const roundLayers = createRoundLayerEvaluator(runtime.roundLayerSupport,current.gd,candidate,runtime.ctx.ds);
     const {spec,playerId} = current;
-    const handles = seeds.map(i=>runtime.pool.submit('battle',{
-      spec:{ ...spec, seed:i*1009 + snapshot.round*37 + snapshot.seat }, players:[playerId]
+    const sampleSeeds = seeds.map(i=>i*1009 + snapshot.round*37 + snapshot.seat);
+    const handles = sampleSeeds.map(seed=>runtime.pool.submit('battle',{
+      spec:{ ...spec, seed }, players:[playerId]
     }));
     const cancel = () => { for (const h of handles) h.cancel(); };
     abort?.addEventListener('abort',cancel,{once:true});
     try {
       const runs = await Promise.all(handles.map(h=>h.promise));
-      return runs.map(r=>{
+      return runs.map((r,index)=>{
         const p = r.result?.perPlayer?.[playerId];
         assert(!r.crashed && !r.errors?.length && p && Array.isArray(p.leaked) && p.layerGains,
           '推演未正常结算，不参与排名');
         // roundLayers already commits battleResult.layerGains before replaying the
         // boundary hooks; its delta is the full round total. Do not add p.layerGains again.
-        const round=roundLayers(p);
+        const round=roundLayers(p,sampleSeeds[index]);
+        if (round.skippedChessRoll && assumptions) {
+          const note='部分方案会随机获得干员，库存未知，未计入新干员可能触发的额外叠层';
+          if (!assumptions.includes(note)) assumptions.push(note);
+        }
         const leaked=p.leaked.filter(l=>l && l.counted !== false);
         const leakedEnemies={};
         for (const row of leaked) {
@@ -287,7 +292,7 @@ export async function analyze(runtime, snapshot, {profile, locked=[], allowBench
       };
     } else assumptions.push('备战区格位或干员数据不完整，本次仅调整场上干员');
   }
-  const evaluate = battleEvaluator(runtime,snapshot,compact,base,roster);
+  const evaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
     bench,full:bench.length===runtime.handSize,scoreRoster,evaluate,tacticalScore,profile,signal,progress});
   for (const score of result.scores || []) {

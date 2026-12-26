@@ -1,3 +1,9 @@
+## feat/wsyx-tactics-overlay · 休整期随机发放回归
+
+换人选中机械师时，同排人数与最多人数盟约的并列情况都可能改变。修复了回合边界推演缺少随机流和公共干员池抽取接口导致整轮搜索中断的问题。每个样本按战斗种子独立创建 Live 的 `meta` 随机流，库存未知时跳过随机发放并提示可能漏算的后续叠层。未改动搜索名额或排名规则。
+
+`npm run check` 和 `WSYX_TEST_LIVE=upstreams/arknights-live npm test` 通过，98 项测试含合成的机械师同排与并列盟约用例。外部回放仅作本地验证，未纳入仓库。待验证的问题包括固定预算下的原阵容候选覆盖、协防期叠层、飞行波次漏怪和鳍的击败时间。
+
 ## feat/wsyx-tactics-overlay · 备战区换人搜索
 
 基于 `73bdd6a`，保留新版索敌、漏怪原因、装备追踪和 Live Studio 复盘卡。工作台默认允许换人，可在「三目标摆位」关闭。快速、标准、深入每套最多分别换 1、2、3 人，与原阵容共用原有 Live 推演预算。锁定干员和召唤物主人不会下场。换人模块见 `src/tactics/substitutions.js` 和 `src/tactics/roster.js`，数据流和使用举例见 [架构](ARCHITECTURE.md) 与 [战术说明](TACTICS.md)。

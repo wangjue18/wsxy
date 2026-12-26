@@ -200,6 +200,36 @@ test('round-boundary replay supports band jessica item grants at round four',{sk
   } finally { await rt.close?.(); }
 });
 
+test('mechanic with tied largest bonds uses per-sample randomness and skips unknown shared stock',{skip:!root},async t=>{
+  const rt=await loadRuntime(layout(root),'V3_1_1');
+  t.after(()=>rt.close());
+  const modeId='mode_multi_abyss';
+  const {gd}=rt.spec.getGameData(rt.ctx,modeId);
+  // Synthetic 机械师 / 灰喉 / 余. Three in one row enable SERVER_MOST_BOND.
+  const board=['chess_char_6_15_a','chess_char_1_07_a','chess_char_4_07_a'].map((chessId,i)=>
+    ({uid:i+1,chessId,x:4,y:4+i,dir:1,items:[]}));
+  const snap={round:11,seat:1,modeId,shopLevel:6,board,bench:[],bonds:[]};
+  const result={unitsEnd:board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),
+    layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+  const streams=[];
+  const support={...rt.roundLayerSupport,metaRng(seed){
+    const rng=rt.roundLayerSupport.metaRng(seed);
+    streams.push(rng.state());
+    return rng;
+  }};
+  const evaluate=createRoundLayerEvaluator(support,gd,snap,rt.ctx.ds);
+  const ledger=evaluate(result,102);
+  assert.equal(ledger.skippedChessRoll,true);
+  assert.deepEqual(ledger.gains,{});
+  assert.deepEqual(evaluate(result,102),ledger);
+  evaluate(result,103);
+  assert.equal(streams[0],streams[1]);
+  assert.notEqual(streams[0],streams[2]);
+  const split={...snap,board:[board[0],board[1],{...board[2],x:5}]};
+  assert.equal(createRoundLayerEvaluator(support,gd,split,rt.ctx.ds)(result,102).skippedChessRoll,undefined);
+  assert.deepEqual(snap.bench,[]);
+});
+
 test('Live counts operators gained without a purchase in roundStats for wind trait',{skip:!root,timeout:30000},()=>{
   const {engine,frames}=replayEngine(layout(root),join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-multi-full.jsonl'));
   let observed=false;

@@ -11,15 +11,19 @@ function importSim(paths, rel) {
 }
 
 export async function loadRoundLayerSupport(paths) {
-  const [meta, builtin, player, common, bonds] = await Promise.all([
+  const [meta, builtin, player, common, bonds, rng] = await Promise.all([
     importSim(paths, 'server/match/effectsMeta.js'),
     importSim(paths, 'server/match/builtinMeta.js'),
     importSim(paths, 'server/match/PlayerState.js'),
     importSim(paths, 'server/match/match/common.js'),
     importSim(paths, 'server/match/bondsMeta.js'),
+    importSim(paths, 'server/sim/rng.js'),
   ]);
   return {
     PlayerState: player.PlayerState,
+    // Match.js gives prep and settlement effects their own stream. Recreate
+    // it for each sample, including tied most-member bonds (机械师).
+    metaRng: seed => rng.createRng(rng.deriveSeed(seed, 'meta')),
     computeBonds: bonds.computeBonds, pieceBonds: bonds.pieceBonds,
     EffectDispatcher: meta.EffectDispatcher,
     // Version-specific item buffs (e.g. 卫戍推荐信 -> prep_end_act_bond) are registered from
@@ -36,19 +40,21 @@ export async function loadRoundLayerSupport(paths) {
 
 const DIR_NAMES = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
 
-function makeFakeMatch(gd, snapshot, dispatcher) {
+function makeFakeMatch(gd, snapshot, seed, rngMeta) {
   let uid = 900000;
   const m = {
     gd, modeId: snapshot.modeId, difficulty: 'normal', isSolo: true,
-    round: snapshot.round, phase: 'PREP', seed: 1, roomCode: 'wsyx-layers',
-    log: { info() {}, warn() {}, error() {} }, rngMeta: null,
+    round: snapshot.round, phase: 'PREP', seed, roomCode: 'wsyx-layers',
+    log: { info() {}, warn() {}, error() {} }, rngMeta,
     players: new Map(), nextUid: () => ++uid,
     teamMedicGranted: () => false,
     alivePlayers() { return [...this.players.values()].filter(p => p.alive); },
     toast() {}, tickerText() {}, tickerFor() {}, sendTo() {},
     chessExcluded: () => false, markPrivate() {},
     deployMapFor: () => ({}), deployFieldOf: () => 'normal',
-    pool: { has: () => false, left: () => 0 },
+    // Shared stock and future draws are not available in a prep snapshot.
+    // Let the real handler see no draw and report the unmodelled follow-up.
+    pool: { has: () => false, left: () => 0, roll() { m.skippedChessRoll = true; return null; } },
     // Band/operator grants (e.g. band_jesica giving 寻呼模块 at round 4) call the
     // ordinary acquireItem path. It reads the real item pool API even when the
     // grant passes requirePool:false. Layer replay is not a shop simulation:
@@ -58,10 +64,10 @@ function makeFakeMatch(gd, snapshot, dispatcher) {
       left: () => Infinity, canGain: () => true, owe: () => 0, repay: () => 0, pick: () => null,
     },
     rules: undefined,
-    dispatcher,
+    dispatcher: { dispatch() {} },
   };
-  m.dispatch = (ps, hook, ev = {}, opts) => dispatcher.dispatch(ps, hook, ev, opts);
-  m.dispatchItem = (ps, item, holder, hook, ev = {}) => dispatcher.dispatch(ps, hook, { ...ev, item, holder });
+  m.dispatch = (ps, hook, ev = {}, opts) => m.dispatcher.dispatch(ps, hook, ev, opts);
+  m.dispatchItem = (ps, item, holder, hook, ev = {}) => m.dispatcher.dispatch(ps, hook, { ...ev, item, holder });
   return m;
 }
 
@@ -115,12 +121,10 @@ export function gameDataWithSnapshotBonds(ds, gd, snapshot) {
 export function createRoundLayerEvaluator(support, gd, snapshot, ds) {
   if (!ds) throw Error('回合叠层推演缺少数据源');
   const metaGd = gameDataWithSnapshotBonds(ds, gd, snapshot);
-  return function evaluateRoundLayers(battleResult) {
-    const m = makeFakeMatch(metaGd, snapshot, { dispatch() {} });
+  return function evaluateRoundLayers(battleResult, seed = 1) {
+    const m = makeFakeMatch(metaGd, snapshot, seed, support.metaRng(seed));
     const dispatcher = new support.EffectDispatcher(m, support.registry);
     m.dispatcher = dispatcher;
-    m.dispatch = (ps, hook, ev = {}, opts) => dispatcher.dispatch(ps, hook, ev, opts);
-    m.dispatchItem = (ps, item, holder, hook, ev = {}) => dispatcher.dispatch(ps, hook, { ...ev, item, holder });
     const ps = new support.PlayerState(m, {
       seat: snapshot.seat, playerId: `seat-${snapshot.seat}`, name: '本席', isBot: true, connected: true,
     });
@@ -229,7 +233,7 @@ export function createRoundLayerEvaluator(support, gd, snapshot, ds) {
       const accounted = Object.values(byStage).reduce((n, row) => n + (row[bond] || 0), 0);
       if (amount > accounted) add(byStage, 'other', bond, amount - accounted);
     }
-    return { gains, byUnit, byStage };
+    return { gains, byUnit, byStage, ...(m.skippedChessRoll ? {skippedChessRoll:true} : {}) };
   };
 }
 
