@@ -46,6 +46,8 @@ function trackedHits(tracked: string[], intel: WsyxTacticsIntel): EquipmentHit[]
 
 /** Persistent watch list + prominent current-shop hit banner. The list lives only on this device. */
 export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
+  const [choosing, setChoosing] = useState(false);
+  const [tierFilter, setTierFilter] = useState<number | null>(null);
   const [tracked, setTracked] = useState<string[]>(loadTracked);
   useEffect(() => {
     try { localStorage.setItem(TRACK_KEY, JSON.stringify(tracked)); } catch { /* 文件源或隐私模式忽略 */ }
@@ -103,25 +105,43 @@ export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
             ))}
           </div>
         )}
-        <select
+        <button
+          type="button"
           class="wsyx-tracker-select"
           data-direct-click="1"
-          aria-label="添加要追踪的装备"
-          value=""
-          onChange={(event) => {
-            const select = event.currentTarget;
-            const name = select.value;
-            add(name);
-            select.value = '';
-          }}
-        >
-          <option value="">＋ 添加要追踪的装备…</option>
-          {tiers.map((tier) => (
-            <optgroup key={tier} label={tier > 0 ? `${tier} 阶` : '装备'}>
-              {catalog.filter((x) => x.tier === tier).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-            </optgroup>
-          ))}
-        </select>
+          aria-expanded={choosing}
+          onClick={() => setChoosing(value => !value)}
+        >{choosing ? '收起装备选择' : '＋ 添加要追踪的装备…'}</button>
+        {choosing && (
+          <div class="wsyx-tracker-picker" data-interactive-surface="1">
+            <div class="wsyx-tracker-tiers" role="group" aria-label="装备阶数">
+              {[null, ...tiers].map(tier => (
+                <button
+                  key={tier ?? 'all'}
+                  type="button"
+                  data-direct-click="1"
+                  aria-pressed={tierFilter === tier}
+                  onClick={() => setTierFilter(tier)}
+                >{tier == null ? '全部' : tier > 0 ? tier + '阶' : '其他'}</button>
+              ))}
+            </div>
+            <div class="wsyx-tracker-options">
+              {catalog.filter(x => tierFilter == null || x.tier === tierFilter).map(x => (
+                <button
+                  key={x.name}
+                  type="button"
+                  data-direct-click="1"
+                  aria-pressed={tracked.includes(x.name)}
+                  disabled={!tracked.includes(x.name) && tracked.length >= MAX_TRACKED}
+                  onClick={() => tracked.includes(x.name) ? remove(x.name) : add(x.name)}
+                >{tracked.includes(x.name) ? '✓ ' : '＋ '}{x.name}</button>
+              ))}
+              {!catalog.length && <span>装备目录尚未同步，等待本轮情报更新</span>}
+            </div>
+            <div class="wsyx-tracker-limit">点击装备切换追踪，最多 {MAX_TRACKED} 件 · 仅本机保存</div>
+          </div>
+        )}
+
       </section>
     </>
   );

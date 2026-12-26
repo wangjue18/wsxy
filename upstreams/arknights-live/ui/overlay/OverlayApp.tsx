@@ -489,7 +489,7 @@ export function OverlayApp() {
 
   const startDragWidget = (id: WidgetId) => (ev: MouseEvent) => {
     if (!status.unlocked || !api) return;
-    if ((ev.target as HTMLElement)?.closest('button, [data-resize-handle="1"]')) return;
+    if ((ev.target as HTMLElement)?.closest('button, input, select, textarea, [data-direct-click="1"], [data-interactive-surface="1"], [data-resize-handle="1"]')) return;
     const target = ev.currentTarget as HTMLElement;
     const scaleBox = (target.querySelector('.ov-scale-box') as HTMLElement | null) ?? target;
     const rect = scaleBox.getBoundingClientRect();
