@@ -9,9 +9,9 @@ const validPos = p => Number.isInteger(p.x) && Number.isInteger(p.y);
 const DIR = [[1,0],[0,1],[-1,0],[0,-1]];
 
 export const profiles = Object.freeze({
-  quick: { boards: 12, seeds: 2 },
-  normal: { boards: 32, seeds: 4 },
-  deep: { boards: 72, seeds: 8 }
+  quick: { boards: 12, seeds: 10 },
+  normal: { boards: 32, seeds: 12 },
+  deep: { boards: 72, seeds: 16 }
 });
 
 function boardRules(board, legal, summons, locked, bench) {
@@ -192,7 +192,7 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
   if (!same) selected.push(['stack',stack]);
   else if (alternative) selected.push(['alternative',alternative]);
   selected.push(['balance',balance]);
-  const seeds=Object.freeze([1001,1002,1003,1004,1005,1006]);
+  const seeds=Object.freeze(Array.from({length:20},(_,i)=>1001+i));
   const cache=new Map(), results={};
   const total=new Set(selected.map(([,s])=>signature(s.board))).size;
   progress({done:0,total,seeds:seeds.length});

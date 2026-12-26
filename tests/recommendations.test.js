@@ -9,6 +9,15 @@ const score=(y,leaks,A,B,changes=1)=>({
 const base=score(2,3,1,1,0),safe=score(3,0,2,2),max=score(4,5,0,15),focus=score(5,2,5,0);
 const scores=[base,safe,max,focus];
 
+test('every profile uses at least ten simulations per layout and retest keeps the same floor',async()=>{
+  for (const [name,profile] of Object.entries(profiles)) {
+    assert.ok(profile.seeds>=10,`${name} should use at least 10 simulations per layout`);
+  }
+  assert.ok(profiles.quick.seeds<profiles.normal.seeds && profiles.normal.seeds<profiles.deep.seeds);
+  const report=await verifyLayouts([safe],{},async (_board,seeds)=>seeds.map(()=>({leaks:0,gains:{}})));
+  assert.ok(report.seeds>=10);
+});
+
 test('bond and average leak filters re-rank existing candidates without changing the guard result',()=>{
   const all=rankLayouts(scores);
   assert.equal(all.guard,safe);assert.equal(all.stack,max);
@@ -27,7 +36,7 @@ test('verification holds out all seeds and never feeds changed outcomes back int
   const report=await verifyLayouts(scores,{},async ([unit],seeds)=>{
     calls.push([unit.y,seeds]);return seeds.map(()=>({leaks:unit.y===2?0:10,gains:{A:4}}));
   },undefined,v=>progress.push(v));
-  assert.equal(calls.length,4);assert.equal(report.seeds,6);
+  assert.equal(calls.length,4);assert.equal(report.seeds,20);
   assert.deepEqual(calls.map(c=>c[0]),[2,3,4,5]);
   assert.ok(calls.every(c=>c[1]===calls[0][1]));
   assert.ok(calls[0][1].every(n=>n>Math.max(...Object.values(profiles).map(p=>p.seeds))));

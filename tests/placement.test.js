@@ -11,7 +11,7 @@ const opts={board:[a],legal,evaluate:equal};
 test('two objectives rank the same samples and keep the baseline',async()=>{
   const flags=[],seen=new Set();
   const result=await recommend({...opts,progress:v=>flags.push(v),evaluate:async(board,seeds)=>{
-    assert.deepEqual(seeds,[1,2]);
+    assert.deepEqual(seeds,Array.from({length:profiles.quick.seeds},(_,i)=>i+1));
     const key=JSON.stringify(board);
     assert.ok(!seen.has(key));seen.add(key);
     return seeds.map(()=>({leaks:board[0].y===3 ? 0:2,gains:{A:board[0].y,B:2}}));
@@ -26,8 +26,8 @@ test('two objectives rank the same samples and keep the baseline',async()=>{
 test('worst leak breaks ties, individual gains are averaged and unique combined optimum is labelled',async()=>{
   const score=scoreRuns([{leaks:0,gains:{A:3}},{leaks:2,gains:{B:5}}]);
   assert.deepEqual(score,{leaks:1,layers:4,worst:2,clear:0.5,byBond:{A:1.5,B:2.5}});
-  const r=await recommend({...opts,evaluate:async([u])=>[0,2].map(v=>({
-    leaks:u.y===3&&u.dir===0?1:v,gains:{B:u.y===3&&u.dir===0?3:2}
+  const r=await recommend({...opts,evaluate:async([u],seeds)=>seeds.map((_,i)=>({
+    leaks:u.y===3&&u.dir===0?1:i%2===0?0:2,gains:{B:u.y===3&&u.dir===0?3:2}
   }))});
   assert.equal(r.guard.worst,1);assert.equal(r.same,true);assert.ok(r.alternative);
   const tied=await recommend(opts);

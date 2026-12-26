@@ -95,7 +95,7 @@ test('full bench needs a direct legal exchange, and in-place swaps remain distin
   const calls=[];
   await verifyLayouts(r.scores,{},async(team,seeds)=>{
     calls.push(team[0].uid);
-    assert.deepEqual(seeds,[1001,1002,1003,1004,1005,1006]);
+    assert.deepEqual(seeds,Array.from({length:20},(_,i)=>1001+i));
     return opts.evaluate(team,seeds);
   });
   assert.ok(calls.includes(1) && calls.includes(6));

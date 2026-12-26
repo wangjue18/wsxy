@@ -19,7 +19,7 @@ test('annealing crosses a score valley, proposes all three objectives and never 
       return {combat:shared+4*benefit(1),stack:shared+4*benefit(2)};
     },
     evaluate:async(units,seeds)=>{
-      assert.deepEqual(seeds,[1,2]);
+      assert.deepEqual(seeds,Array.from({length:profiles.quick.seeds},(_,i)=>i+1));
       const aligned = units.every(u=>u.dir===units[0].dir);
       // Deliberately reverse the simulated winners.
       const [leaks,layers] = aligned ? [[5,0],[10,10],[0,0],[4,6]][units[0].dir] : [6,1];
@@ -39,7 +39,7 @@ test('annealing crosses a score valley, proposes all three objectives and never 
   assert.equal(result.scores[0].changes,0);
   assert.equal(rankLayouts(result.scores,{cap:'both',bond:'A'}).stack,result.balance);
   const report=await verifyLayouts(result.scores,{},async(units,seeds)=>{
-    assert.deepEqual(seeds,[1001,1002,1003,1004,1005,1006]);
+    assert.deepEqual(seeds,Array.from({length:20},(_,i)=>1001+i));
     return seeds.map(()=>({leaks:42,gains:{}}));
   });
   assert.equal(report.total,4);

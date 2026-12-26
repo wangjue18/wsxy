@@ -60,7 +60,7 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       assert.deepEqual(snap,original);
       assert.equal(r.benchEvaluated,r.scores.filter(s=>s.swaps).length);
       if (!snap.bench.length) assert.equal(r.benchEvaluated,0);
-      assert.equal(r.evaluated,12); assert.equal(r.seeds,2);
+      assert.equal(r.evaluated,12); assert.equal(r.seeds,10);
       assert.equal(r.search.iterations,1800);
       assert.ok(r.search.scored>r.evaluated && r.search.submitted>=1 && r.search.submitted<=3);
       assert.ok(r.guard.leaks<=r.baseline.leaks && r.stack.layers>=r.baseline.layers);
@@ -83,7 +83,7 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
       if (mode==='multi') {
         // Battle gains are already committed inside roundLayers(); adding p.layerGains again
         // would double this round (124 instead of 65 on the pinned fixture).
-        assert.equal(r.baseline.layers,65);
+        assert.equal(r.baseline.layers,65.2);
         assert.equal(r.baseline.byBond.skillfulShip,15);
         assert.ok(Object.keys(r.baseline.byUnit||{}).length>0);
         assert.ok(Object.keys(r.baseline.byStage||{}).includes('battle'));
@@ -127,11 +127,11 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
           return rt.pool.submit(type,input);
         }}};
         const checked=await verify(capture,snap,{scores:[switched]},{});
-        assert.equal(submitted,6);
+        assert.equal(submitted,20);
         assert.ok(Number.isFinite(checked.results.guard.layers));
         assert.deepEqual(snap,original);
         const review=await verify(rt,snap,r,{bond:'',cap:'any'});
-        assert.equal(review.seeds,6);
+      assert.equal(review.seeds,20);
         assert.ok(Number.isFinite(review.results.baseline.layers));
         assert.ok(Number.isFinite(review.results.guard.leaks));
       }
