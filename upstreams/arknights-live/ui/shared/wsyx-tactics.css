@@ -118,6 +118,44 @@
   color: #7dd3fc;
   font-weight: 800;
 }
+.wsyx-effective {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  margin-top: 5px;
+}
+.wsyx-effective-label {
+  margin-right: 1px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wsyx-effective-chip {
+  padding: 1px 5px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.wsyx-effective-chip:hover {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+.wsyx-effective-chip.on {
+  border-color: rgba(125, 211, 252, 0.8);
+  background: rgba(56, 189, 248, 0.22);
+  color: #f0f9ff;
+  font-weight: 800;
+}
+.wsyx-bonds.is-targeted .wsyx-bond:not(.is-target) {
+  opacity: 0.45;
+}
 .wsyx-none {
   color: #94a3b8;
   font-size: 11px;

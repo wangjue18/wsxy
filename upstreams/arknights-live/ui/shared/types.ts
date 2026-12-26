@@ -164,7 +164,7 @@ export interface OverlayBridgeApi {
   terrainMap: (levelId: string, stage: string) => Promise<unknown>;
   simRun: (req?: { seat?: number; targetRound?: number; seeds?: number; force?: boolean }) => Promise<SimViewState>;
   wsyxTactics: () => Promise<WsyxTacticsState | null>;
-  wsyxTacticsRun: () => Promise<boolean>;
+  wsyxTacticsRun: (req?: { bonds?: string[] }) => Promise<boolean>;
   onFrame: (cb: (payload: OverlayFramePayload) => void) => () => void;
   onSimState: (cb: (sim: SimViewState) => void) => () => void;
   onStatus: (cb: (status: OverlayRuntimeStatus) => void) => () => void;

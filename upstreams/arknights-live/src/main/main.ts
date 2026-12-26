@@ -84,7 +84,7 @@ function readWsyxTactics(): unknown {
     return parsed && typeof parsed === 'object' && parsed.schema === WSYX_TACTICS_SCHEMA ? parsed : null;
   } catch { return null; }
 }
-function requestWsyxTacticsRun(): boolean {
+function requestWsyxTacticsRun(input?: unknown): boolean {
   try {
     fs.mkdirSync(path.dirname(wsyxTacticsRunFile), { recursive: true });
     let previous = 0;
@@ -92,8 +92,13 @@ function requestWsyxTacticsRun(): boolean {
       const old = JSON.parse(fs.readFileSync(wsyxTacticsRunFile, 'utf8'));
       if (Number.isFinite(old?.id)) previous = Number(old.id);
     } catch {}
+    const explicit = input && typeof input === 'object' && Array.isArray((input as { bonds?: unknown }).bonds)
+      ? (input as { bonds: unknown[] }).bonds : null;
+    const bonds = explicit === null ? null : [...new Set(explicit
+      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 80))].slice(0, 40);
     fs.writeFileSync(wsyxTacticsRunFile, JSON.stringify({
       schema: WSYX_TACTICS_RUN_SCHEMA, id: Math.max(Date.now(), previous + 1), requestedAt: Date.now(),
+      ...(bonds === null ? {} : { bonds }),
     }), 'utf8');
     return true;
   } catch { return false; }
@@ -1209,7 +1214,7 @@ app.whenReady().then(() => {
     } else syncWsyxTeammateView();
     return readWsyxTactics();
   });
-  ipcMain.handle('wsyx:tactics:run', () => requestWsyxTacticsRun());
+  ipcMain.handle('wsyx:tactics:run', (_e, input?: unknown) => requestWsyxTacticsRun(input));
   ipcMain.handle('overlay:enemy-intel', async (event, id: unknown, round: unknown) => {
     try {
       const { enemyIntel } = require(path.join(appPaths.scriptsDir, 'enemy-intel.cjs'));

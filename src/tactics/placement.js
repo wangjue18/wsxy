@@ -162,14 +162,19 @@ export function meetsRiskCap(score,baseline,guard,cap) {
   }
 }
 export function targetGain(score,bond) {
+  if (Array.isArray(bond)) return bond.length
+    ? bond.reduce((sum,id)=>sum+(Object.hasOwn(score.byBond || {},id) ? score.byBond[id] : 0),0)
+    : score.layers;
   return bond ? (Object.hasOwn(score.byBond,bond) ? score.byBond[bond] : 0) : score.layers;
 }
 
-export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
+export function rankLayouts(scores,{bond='',bonds=[],cap='any'}={},display=true) {
   if (!scores.length || !riskCaps.includes(cap)) throw Error('无效的摆位筛选条件');
   if (bond && !scores.some(s=>Object.hasOwn(s.byBond,bond))) throw Error('所选盟约在当前搜索中无记录');
+  if (bonds.some(id=>typeof id!=='string'||!scores.some(s=>Object.hasOwn(s.byBond,id)))) throw Error('所选盟约在当前搜索中无记录');
   const guard = scores.toSorted(guardOrder)[0];
-  const gain = score=>targetGain(score,bond);
+  const target=bonds.length?bonds:(bond?[bond]:[]);
+  const gain = score=>targetGain(score,target);
   const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers;
   const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || fewestEdits(a,b));
   const best = ranked[0];
@@ -181,7 +186,7 @@ export function rankLayouts(scores,{bond='',cap='any'}={},display=true) {
     (gain(best)-gain(s))/(gain(best)-gain(safe) || 1)
   );
   const balance=ranked.toSorted((a,b)=>loss(a)-loss(b) || guardOrder(a,b))[0];
-  return { guard, stack, balance, same:guard === stack, eligible:ranked.length, bond, cap,
+  return { guard, stack, balance, same:guard === stack, eligible:ranked.length, bond, bonds:target, cap,
     alternative:guard === stack ? ranked[1] || null : null };
 }
 
@@ -213,7 +218,7 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
 }
 
 export async function recommend({ board, summons = [], legal, locked = [], profile = DEFAULT_PROFILE,
-  bench = [], full = false, scoreRoster, evaluate, tacticalScore, signal, progress = () => {} }) {
+  bench = [], full = false, targetBonds = [], scoreRoster, evaluate, tacticalScore, signal, progress = () => {} }) {
   if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
   const { boards:limit, seeds:n } = profiles[profile];
   const rules = boardRules(board, legal, summons, locked, bench);
@@ -264,7 +269,9 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     if (scores.length >= initialLimit) break;
     await sample(candidate);
   }
-  const { guard, stack, balance } = rankLayouts(scores,{},false);
+  const requestedTargets=[...new Set((Array.isArray(targetBonds)?targetBonds:[]).filter(id=>typeof id==='string'))];
+  const validTargets=requestedTargets.filter(id=>scores.some(s=>Object.hasOwn(s.byBond,id)));
+  const { guard, stack, balance } = rankLayouts(scores,{bonds:validTargets},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
   if (guard !== stack) sources.push(neighbors(stack.board, legal, rules, 2));
   if (balance!==guard && balance!==stack) sources.push(neighbors(balance.board,legal,rules,3));
@@ -282,5 +289,6 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(candidate);
   }
   if (search) search.submitted += scores.length-before;
-  return { baseline:scores[0], ...rankLayouts(scores), scores, evaluated:scores.length, benchEvaluated:scores.filter(s=>s.swaps).length, seeds:n, search };
+  return { baseline:scores[0], ...rankLayouts(scores,{bonds:validTargets}), targetBonds:validTargets, scores,
+    evaluated:scores.length, benchEvaluated:scores.filter(s=>s.swaps).length, seeds:n, search };
 }

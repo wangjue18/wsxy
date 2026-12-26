@@ -254,7 +254,7 @@ export function explainLeaks(score, raw) {
   return { kind, summary, details, topLeaked: top.slice(0, 5), timeoutRate };
 }
 
-export async function analyze(runtime, snapshot, {profile, locked=[], allowBench=true, signal, progress}={}) {
+export async function analyze(runtime, snapshot, {profile, locked=[], allowBench=true, targetBonds=[], signal, progress}={}) {
   const base = build(runtime,snapshot);
   const { board:rules,raw } = runtime;
   const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
@@ -298,7 +298,7 @@ export async function analyze(runtime, snapshot, {profile, locked=[], allowBench
   }
   const evaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
-    bench,full:bench.length===runtime.handSize,scoreRoster,evaluate,tacticalScore,profile,signal,progress});
+    bench,full:bench.length===runtime.handSize,targetBonds,scoreRoster,evaluate,tacticalScore,profile,signal,progress});
   for (const score of result.scores || []) {
     const diagnosis = explainLeaks(score, raw);
     if (diagnosis) score.diagnosis = diagnosis;

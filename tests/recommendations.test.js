@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {meetsRiskCap,rankLayouts,verifyLayouts,targetGain,profiles} from '../src/tactics/placement.js';
+import {meetsRiskCap,rankLayouts,verifyLayouts,targetGain,profiles,recommend} from '../src/tactics/placement.js';
 import {Session} from '../src/desktop/session.js';
 
 const score=(y,leaks,A,B,changes=1)=>({
@@ -16,6 +16,28 @@ test('every profile uses at least ten simulations per layout and retest keeps th
   assert.ok(profiles.quick.seeds<profiles.normal.seeds && profiles.normal.seeds<profiles.deep.seeds);
   const report=await verifyLayouts([safe],{},async (_board,seeds)=>seeds.map(()=>({leaks:0,gains:{}})));
   assert.ok(report.seeds>=10);
+});
+
+test('selected effective bonds replace total layers as the live stack objective',async()=>{
+  const board=[{uid:1,x:2,y:2,dir:0}];
+  const tile=y=>({x:2,y});
+  const options={profile:'quick',board,legal:new Map([[1,[tile(2),tile(3)]]]),
+    evaluate:async([unit],seeds)=>seeds.map(()=>({leaks:0,
+      gains:unit.y===3?{A:2,B:30}:{A:20,B:2}}))};
+  const all=await recommend(options);
+  assert.equal(all.stack.board[0].y,3);
+  assert.deepEqual(all.targetBonds,[]);
+  const focused=await recommend({...options,targetBonds:['A']});
+  assert.deepEqual(focused.targetBonds,['A']);
+  assert.equal(focused.stack.board[0].y,2);
+  assert.equal(focused.guard.board[0].y,3);
+  assert.equal(targetGain(focused.stack,['A']),20);
+  assert.equal(targetGain(focused.stack,['A','B']),22);
+  const stale=await recommend({...options,targetBonds:['A','missingBond']});
+  assert.deepEqual(stale.targetBonds,['A']);
+  const unavailable=await recommend({...options,targetBonds:['missingBond']});
+  assert.deepEqual(unavailable.targetBonds,[]);
+  assert.equal(unavailable.stack.board[0].y,3);
 });
 
 test('bond and average leak filters re-rank existing candidates without changing the guard result',()=>{
@@ -71,6 +93,11 @@ test('worker accepts bounded re-ranking parameters only and owns all simulated b
   session.command('run',{profile:'quick',allowBench:false,bench:[{uid:99}]});
   assert.equal(sent[1].allowBench,false);
   assert.ok(!Object.hasOwn(sent[1],'bench'));
+  assert.ok(!Object.hasOwn(sent[1],'bonds'));
+  assert.throws(()=>session.command('run',{profile:'quick',bonds:'A'}));
+  assert.throws(()=>session.command('run',{profile:'quick',bonds:['x'.repeat(81)]}));
+  session.command('run',{profile:'quick',bonds:['A','B']});
+  assert.deepEqual(sent[2].bonds,['A','B']);
 });
 
 test('limit worst leaks alone or alongside mean and recheck on fresh runs',async()=>{

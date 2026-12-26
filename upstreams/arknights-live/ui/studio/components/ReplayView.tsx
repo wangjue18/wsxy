@@ -50,7 +50,7 @@ interface Props {
   onSimRun: (req?: { seat?: number; targetRound?: number; force?: boolean }) => void;
   onSimSetView: (req: { seat?: number | null; futureRound?: number | null; run?: boolean }) => void;
   wsyxTactics?: WsyxTacticsState | null;
-  onWsyxRun?: () => void;
+  onWsyxRun?: (bonds?: string[]) => void;
 }
 
 type RightTab = 'enemy' | 'attr' | 'assist' | 'logs' | 'packets';

@@ -179,8 +179,9 @@ app.whenReady().then(()=>{
     try{req=JSON.parse(readFileSync(overlayRunFile,'utf8'));}catch{return;}
     if(req?.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=overlayRequestId)return;
     overlayRequestId=req.id;
+    const bonds=Array.isArray(req.bonds)?req.bonds:Array.isArray(overlayState.targetBonds)?overlayState.targetBonds:[];
     try{session.command('run',{revision:overlayState.revision,profile:overlayState.profile||DEFAULT_PROFILE,
-      locked:Array.isArray(overlayState.locked)?overlayState.locked:[]});}catch{}
+      locked:Array.isArray(overlayState.locked)?overlayState.locked:[],bonds});}catch{}
   },350);
   overlayRunTimer.unref?.();
   handler('group',(ids,label)=>store.group(ids,label));

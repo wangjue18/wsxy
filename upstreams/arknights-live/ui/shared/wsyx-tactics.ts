@@ -15,6 +15,7 @@ export interface WsyxTacticsScore {
   worst: number;
   clear: number;
   layers: number;
+  effectiveLayers?: number;
   changes: number;
   bondChanges?: Array<{ id: string; from: number; to: number }>;
   byBond: Record<string, number>;
@@ -44,6 +45,8 @@ export interface WsyxTacticsResult {
   search?: { scored: number; submitted: number };
   seeds: number;
   targetRound: number | null;
+  targetBonds?: string[];
+  bondChoices?: string[];
   same: boolean;
   assumptions: string[];
   original: WsyxTacticsScore;
@@ -94,6 +97,7 @@ export interface WsyxTacticsState {
   profile?: string;
   boardSignature?: string;
   locked?: number[];
+  targetBonds?: string[];
   progress?: { done: number; limit: number; seeds: number };
   result?: WsyxTacticsResult;
   intel?: WsyxTacticsIntel;

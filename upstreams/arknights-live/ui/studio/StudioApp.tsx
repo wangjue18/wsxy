@@ -649,7 +649,7 @@ export function StudioApp() {
                 onSeekAt={(abs) => void api?.seekAt(abs)}
                 onSimRun={(req) => void api?.simRun(req)}
                 onSimSetView={(req) => void api?.simSetView(req)}
-                onWsyxRun={() => void api?.wsyxTacticsRun?.()}
+                onWsyxRun={(bonds) => void api?.wsyxTacticsRun?.(bonds ? { bonds } : undefined)}
               />
             )
           }

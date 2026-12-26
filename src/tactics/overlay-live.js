@@ -15,10 +15,13 @@ function numberOr(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
 }
 
-function score(s, portraits = {}) {
+function score(s, portraits = {}, targetBonds = []) {
+  const effectiveLayers = targetBonds.length
+    ? targetBonds.reduce((sum,id)=>sum+(Number.isFinite(s?.byBond?.[id]) ? s.byBond[id] : 0),0)
+    : numberOr(s?.layers);
   const out = {
     leaks: numberOr(s?.leaks), worst: numberOr(s?.worst), clear: numberOr(s?.clear),
-    layers: numberOr(s?.layers), changes: numberOr(s?.changes),
+    layers: numberOr(s?.layers), effectiveLayers, changes: numberOr(s?.changes),
     byBond: Object.fromEntries(Object.entries(s?.byBond || {})
       .filter(([, n]) => Number.isFinite(n) && n > 0)),
     board: (s?.board || []).map(u => ({
@@ -45,6 +48,8 @@ function score(s, portraits = {}) {
 }
 
 export function summarizePlacement(result, bondNames = {}, portraits = {}, summons = [], unitMeta = {}) {
+  const targetBonds = [...new Set((Array.isArray(result.targetBonds) ? result.targetBonds : [])
+    .filter(id => typeof id === 'string' && id))];
   const plans = [];
   const seen = new Set();
   const add = (key, label, value) => {
@@ -52,7 +57,7 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
     const sig = boardSignature(value.board);
     if (seen.has(sig)) return;
     seen.add(sig);
-    plans.push({ key, label, ...score(value, portraits) });
+    plans.push({ key, label, ...score(value, portraits, targetBonds) });
   };
   if (result.same) {
     add('guard', '保血·叠层同解', result.guard);
@@ -68,6 +73,16 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
     knownUnits[u.uid] = { ...(knownUnits[u.uid] || {}), name: u.name || knownUnits[u.uid]?.name || `#${u.uid}`,
       charId: u.charId || knownUnits[u.uid]?.charId || portraits[u.uid] || '' };
   }
+  const possibleBonds = new Set();
+  for (const row of [result.baseline, ...(result.scores || [])]) {
+    for (const [id,gain] of Object.entries(row?.byBond || {})) if (Number.isFinite(gain) && gain > 0) possibleBonds.add(id);
+  }
+  for (const id of targetBonds) possibleBonds.add(id);
+  const names = Object.fromEntries(Object.entries(bondNames || {})
+    .filter(([id, name]) => typeof id === 'string' && typeof name === 'string'));
+  const bondChoices = [...possibleBonds].sort((a,b) =>
+    numberOr(result.baseline?.byBond?.[b]) - numberOr(result.baseline?.byBond?.[a])
+    || (names[a] || a).localeCompare(names[b] || b, 'zh-CN'));
   return {
     mapName: result.mapName || '', count: numberOr(result.count), evaluated: numberOr(result.evaluated),
     benchEvaluated: numberOr(result.benchEvaluated),
@@ -77,15 +92,15 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
     }} : {}),
     same: !!result.same,
     assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String) : [],
+    targetBonds, bondChoices,
     tiles: (Array.isArray(result.tiles) ? result.tiles : [])
       .filter(t => Number.isInteger(t?.x) && Number.isInteger(t?.y) && typeof t?.type === 'string')
       .map(t => ({ x:t.x, y:t.y, type:t.type })),
     summons: (Array.isArray(summons) ? summons : [])
       .filter(s => Number.isFinite(s?.ownerUid) && Number.isInteger(s?.x) && Number.isInteger(s?.y))
       .map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })),
-    original: score(result.baseline, portraits), plans,
-    bondNames: Object.fromEntries(Object.entries(bondNames || {})
-      .filter(([id, name]) => typeof id === 'string' && typeof name === 'string')),
+    original: score(result.baseline, portraits, targetBonds), plans,
+    bondNames: names,
     unitMeta: knownUnits,
   };
 }
@@ -182,6 +197,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
       return {
         ...next, status: 'loading', message: 'WSYX 正在推演当前摆位…',
         round: event.round, seat: event.seat, gameVersion: event.gameVersion, profile: event.profile,
+        ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         boardSignature: boardSignature(event.board),
         locked: Array.isArray(event.locked) ? [...event.locked] : [],
         bondNames: event.ctx?.bondNames || {},
@@ -196,6 +212,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         ...next, status: 'running', message: 'WSYX 正在比较摆位…',
         profile: event.profile || next.profile,
         locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
+        ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         progress: { done: numberOr(event.done), limit: numberOr(event.limit), seeds: numberOr(event.seeds) },
         result: undefined,
       };
@@ -204,6 +221,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         ...next, status: 'ready', message: '',
         profile: event.profile || next.profile,
         locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
+        ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         progress: undefined,
         result: summarizePlacement(event.result, next.bondNames, next.portraits, next.summons, next.unitMeta),
       };

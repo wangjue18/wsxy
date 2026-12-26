@@ -64,6 +64,21 @@ test('placement summary carries board tiles, summons and portraits for the overl
   assert.equal(summary.original.diagnosis.topLeaked[0].name,'甲');
 });
 
+test('placement summary exposes effective-bond choices and targeted layer totals', () => {
+  const baseline=score(1,10,{byBond:{yanShip:8,skillfulShip:2}});
+  const stack=score(1,14,{board:variant(1),byBond:{yanShip:5,skillfulShip:9}});
+  const guard=score(0,4,{board:variant(2),byBond:{docShip:4}});
+  const result={baseline,guard,stack,balance:guard,same:false,assumptions:[],
+    scores:[baseline,guard,stack],targetBonds:['yanShip']};
+  const summary=summarizePlacement(result,{yanShip:'炎',skillfulShip:'灵巧',docShip:'医疗'});
+  assert.deepEqual(summary.targetBonds,['yanShip']);
+  assert.deepEqual(summary.bondChoices,['yanShip','skillfulShip','docShip']);
+  assert.equal(summary.original.effectiveLayers,8);
+  assert.equal(summary.original.layers,10);
+  assert.equal(summary.plans.find(p=>p.key==='stack').effectiveLayers,5);
+  assert.equal(summary.plans.find(p=>p.key==='guard').effectiveLayers,0);
+});
+
 test('view message carries portrait ids into the result and summons into the board picture', () => {
   let state=nextOverlay(null,{type:'opening',follow:true},1);
   state=nextOverlay(state,{type:'view',revision:1,round:9,seat:2,profile:'quick',locked:[],
@@ -129,6 +144,25 @@ test('overlay state lifecycle: view, running, result, verification ignored and s
   assert.equal(nextOverlay(ready,{type:'verified',revision:2,report:{}},5),null);
   assert.equal(nextOverlay(ready,{type:'progress',revision:1,done:0,limit:12,seeds:2},6),null);
   assert.equal(nextOverlay(ready,{type:'error',revision:2,message:'失败'},7).result,undefined);
+});
+
+test('overlay state carries effective-bond selection through progress and result', () => {
+  let state=nextOverlay(null,{type:'opening',follow:true},1);
+  state=nextOverlay(state,{type:'view',revision:1,round:9,seat:1,profile:'normal',ctx:{bondNames:{yanShip:'炎'}},
+    board,targetBonds:[]},2);
+  assert.deepEqual(state.targetBonds,[]);
+  state=nextOverlay(state,{type:'progress',revision:1,done:0,limit:32,seeds:12,profile:'normal',
+    targetBonds:['yanShip'],locked:[]},3);
+  assert.deepEqual(state.targetBonds,['yanShip']);
+  assert.equal(state.progress.limit,32);
+  const result={baseline:score(2,6),guard:score(0,8,{board:variant(1)}),stack:score(1,14,{board:variant(2)}),
+    balance:score(0.5,11,{board:variant(3)}),same:false,assumptions:[],targetBonds:['yanShip']};
+  state=nextOverlay(state,{type:'result',revision:1,result,profile:'normal',targetBonds:['yanShip'],locked:[]},4);
+  assert.deepEqual(state.targetBonds,['yanShip']);
+  assert.deepEqual(state.result.targetBonds,['yanShip']);
+  assert.equal(state.result.plans[0].effectiveLayers,14);
+  state=nextOverlay(state,{type:'progress',revision:1,done:0,limit:32,seeds:12,profile:'normal',targetBonds:[],locked:[]},5);
+  assert.deepEqual(state.targetBonds,[]);
 });
 
 test('overlay state marks a non-follow session inactive and drops old result on loading', () => {

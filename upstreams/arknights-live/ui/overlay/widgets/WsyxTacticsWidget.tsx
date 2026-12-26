@@ -15,7 +15,7 @@ interface WidgetProps {
   state: ViewState;
   tactics: WsyxTacticsState | null;
   assetsBase: string;
-  onRerun: () => void;
+  onRerun: (bonds?: string[]) => void;
   onOpenDetail?: () => void;
 }
 
@@ -190,6 +190,7 @@ function PlanView({
   assetsBase,
   viewingMateSeat = null,
   detailed = false,
+  onRerun,
 }: {
   result: WsyxTacticsResult;
   round: number | undefined;
@@ -197,6 +198,7 @@ function PlanView({
   assetsBase: string;
   viewingMateSeat?: number | null;
   detailed?: boolean;
+  onRerun?: (bonds?: string[]) => void;
 }) {
   const [picked, setPicked] = useState('stack');
   const [unitDisplay, setUnitDisplay] = useUnitDisplay();
@@ -206,22 +208,34 @@ function PlanView({
   if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">WSYX 没有返回可用摆位。</div></div>;
   const changes = changesFor(chosen, result.original);
   const bonds = Object.entries(chosen.byBond).sort((a, b) => b[1] - a[1]);
+  const targets = result.targetBonds || [];
+  const targeting = targets.length > 0;
+  const gainOf = (row?: Record<string, number>) => targeting
+    ? Object.entries(row || {}).reduce((sum, [id, n]) => sum + (targets.includes(id) ? n : 0), 0)
+    : undefined;
+  const chosenGain = targeting ? gainOf(chosen.byBond) ?? 0 : chosen.effectiveLayers ?? chosen.layers;
+  const originalGain = targeting ? gainOf(result.original.byBond) ?? 0 : result.original.effectiveLayers ?? result.original.layers;
+  const choices = result.bondChoices?.length ? result.bondChoices
+    : (result.targetBonds || []).filter(id => Boolean(result.bondNames[id]));
+  const toggleTarget = (id: string) => onRerun?.(
+    targets.includes(id) ? targets.filter(x => x !== id) : [...targets, id],
+  );
   const more = detailed ? changes : changes.slice(0, 3);
-  const profileName = PROFILE_NAMES[profile || ''] || profile || '快速';
+  const profileName = PROFILE_NAMES[profile || ''] || profile || '标准';
   const target = result.targetRound && round && result.targetRound !== round ? ` · 预演 R${result.targetRound}` : '';
   const leakTone = (chosen.leaks > 0 || chosen.worst > 0) ? 'is-leak' : 'is-safe';
   const unitRows = Object.entries(chosen.byUnit || {}).map(([uid, byBond]) => ({
     uid: Number(uid),
     name: result.unitMeta?.[uid]?.name || chosen.board.find((u) => String(u.uid) === uid)?.name || `#${uid}`,
-    total: Object.values(byBond).reduce((sum, n) => sum + n, 0),
-    bonds: Object.entries(byBond).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]),
+    total: gainOf(byBond) ?? Object.values(byBond).reduce((sum, n) => sum + n, 0),
+    bonds: Object.entries(byBond).filter(([id, n]) => n > 0 && (!targeting || targets.includes(id))).sort((a, b) => b[1] - a[1]),
   })).filter((u) => u.total > 0.01).sort((a, b) => b.total - a.total || a.uid - b.uid);
   const nameCounts = new Map<string, number>();
   for (const u of unitRows) nameCounts.set(u.name, (nameCounts.get(u.name) || 0) + 1);
   const attributed = unitRows.reduce((sum, u) => sum + u.total, 0);
-  const unattributed = chosen.layers - attributed;
+  const unattributed = chosenGain - attributed;
   const stageRows = Object.entries(chosen.byStage || {}).map(([id, row]) => ({
-    id, total: Object.values(row).reduce((sum, n) => sum + n, 0),
+    id, total: gainOf(row) ?? Object.values(row).reduce((sum, n) => sum + n, 0),
   })).filter((s) => s.total > 0.01).sort((a, b) => STAGE_ORDER.indexOf(a.id) - STAGE_ORDER.indexOf(b.id));
 
   return (
@@ -251,8 +265,8 @@ function PlanView({
 
       <div class="wsyx-mainline">
         <div class="wsyx-layers">
-          <strong class="mono">+{fmtNum(chosen.layers)}</strong>
-          <small>平均新增层</small>
+          <strong class="mono">+{fmtNum(chosenGain)}</strong>
+          <small>{targeting ? '有效词条叠层' : '平均新增层'}</small>
         </div>
         <div class="wsyx-leak-stats">
           <span class={`wsyx-leak ${leakTone}`}>均漏 <b class="mono">{fmtNum(chosen.leaks)}</b></span>
@@ -268,10 +282,29 @@ function PlanView({
         </div>
       )}
 
-      <div class="wsyx-bonds">
+      {choices.length > 0 && (
+        <div class="wsyx-effective" role="group" aria-label="叠层有效词条">
+          <span class="wsyx-effective-label">有效词条</span>
+          <button
+            type="button" data-direct-click="1" aria-pressed={!targeting}
+            class={`wsyx-effective-chip ${targeting ? '' : 'on'}`}
+            onClick={() => onRerun?.([])} title="所有盟约层都计入叠层目标"
+          >全部</button>
+          {choices.map((id) => (
+            <button
+              key={id} type="button" data-direct-click="1" aria-pressed={targets.includes(id)}
+              class={`wsyx-effective-chip ${targets.includes(id) ? 'on' : ''}`}
+              onClick={() => toggleTarget(id)}
+              title={`只把「${result.bondNames[id] || id}」的预计新增层计入叠层目标，可多选`}
+            >{result.bondNames[id] || id}</button>
+          ))}
+        </div>
+      )}
+
+      <div class={`wsyx-bonds ${targeting ? 'is-targeted' : ''}`}>
         {bonds.length
           ? bonds.map(([id, value]) => (
-            <span key={id} class="wsyx-bond">
+            <span key={id} class={`wsyx-bond ${targets.includes(id) ? 'is-target' : ''}`}>
               {result.bondNames[id] || id}<b class="mono">+{fmtNum(value)}</b>
             </span>
           ))
@@ -357,7 +390,7 @@ function PlanView({
       {detailed && (
         <div class="wsyx-detail-original">
           <span>原摆位</span>
-          <span class="mono">平均漏怪 {fmtNum(result.original.leaks)} · 平均新增 {fmtNum(result.original.layers)} 层</span>
+          <span class="mono">平均漏怪 {fmtNum(result.original.leaks)} · {targeting ? '有效词条' : '平均新增'} {fmtNum(originalGain)} 层</span>
           <span class="mono">单次最多漏 {result.original.worst}</span>
         </div>
       )}
@@ -383,7 +416,7 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
         type="button"
         class="ov-btn ov-btn-direct wsyx-icon-btn"
         data-direct-click="1"
-        onClick={onRerun}
+        onClick={() => onRerun()}
         title="让 WSYX 重新推演当前局面（沿用工作台的档位与锁定）"
       >↻</button>
       {onOpenDetail && (
@@ -419,7 +452,7 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
         && <WsyxEquipmentTracker intel={tactics.intel} />}
       {ready
         ? <>
-          <PlanView result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} />
+          <PlanView result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} onRerun={onRerun} />
           <WsyxWaveIntel state={state} tactics={tactics} />
         </>
         : <StatusBody info={info!} />}
@@ -431,7 +464,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
   state: ViewState;
   tactics: WsyxTacticsState | null;
   assetsBase: string;
-  onRerun: () => void;
+  onRerun: (bonds?: string[]) => void;
 }) {
   const ready = usableResult(state, tactics);
   const mateSeat = viewingTeammateSeat(state);
@@ -451,7 +484,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
         <strong>WSYX 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />
       </div>
-      <PlanView result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed />
+      <PlanView result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed onRerun={onRerun} />
       {tactics.intel && tactics.round === state.round && state.phase === 'prep'
         && <WsyxEquipmentTracker intel={tactics.intel} />}
       <WsyxWaveIntel state={state} tactics={tactics} />

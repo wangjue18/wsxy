@@ -833,8 +833,8 @@ export function OverlayApp() {
                 state={state}
                 tactics={wsyxTactics}
                 assetsBase={assetsBase}
-                onRerun={() => {
-                  void api?.wsyxTacticsRun();
+                onRerun={(bonds) => {
+                  void api?.wsyxTacticsRun(bonds ? { bonds } : undefined);
                 }}
                 onOpenDetail={() => setActiveModal('sim')}
               />,

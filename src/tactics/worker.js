@@ -15,6 +15,7 @@ import { buildEquipmentSources } from './equipment-tracker.js';
 
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile=DEFAULT_PROFILE, allowBench=true, revision=0, selected=0, locks=[];
+let targetBonds=[];
 const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
 const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
@@ -40,12 +41,16 @@ async function simulate(target) {
   lastSearch=null;
   if (!current || !canBattle(current.entry)) return;
   const controller=active=new AbortController(), signal=controller.signal;
-  const progress=stats=>{if (!signal.aborted) send('progress',{...stats,profile,locked:[...locks]});};
+  const progress=stats=>{if (!signal.aborted) send('progress',{...stats,profile,targetBonds:[...targetBonds],locked:[...locks]});};
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
     simulated={...battleSnapshot(current.entry,target),support:current.support};
-    const result=await analyze(runtime,simulated,{profile,allowBench,locked:locks,signal,progress});
-    if (!signal.aborted) {result.targetRound=simulated.round;lastSearch=result;send('result',{result});}
+    const result=await analyze(runtime,simulated,{profile,allowBench,locked:locks,targetBonds,signal,progress});
+    if (!signal.aborted) {
+      result.targetRound=simulated.round;
+      targetBonds=[...(result.targetBonds || [])];
+      lastSearch=result;send('result',{result,targetBonds:[...targetBonds]});
+    }
   } catch (err) {
     if (!signal.aborted) send('failure',{message:err.message});
   } finally { if (active===controller) active=null; }
@@ -87,7 +92,7 @@ async function select(index) {
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
   send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),
-    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,
+    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,targetBonds:[...targetBonds],
     allowBench,benchSize:entry.snapshot?.bench?.length || 0,locked:[...locks],board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
@@ -175,6 +180,7 @@ async function handle(msg) {
   if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
     profile=msg.profile;
     if (typeof msg.allowBench==='boolean') allowBench=msg.allowBench;
+    if (Array.isArray(msg.bonds)) targetBonds=[...new Set(msg.bonds.filter(id=>typeof id==='string' && id))];
     const ids=new Set(current.entry.snapshot?.board.map(u=>u.uid));
     locks=msg.locked.filter(uid=>ids.has(uid));
     return simulate(msg.target);
