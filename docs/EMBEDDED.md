@@ -1,3 +1,11 @@
+# 当前发布 · Live 单应用
+
+常规启动不再需要旧工作台或 StrongholdAssistant 的可执行文件。Live 主面板和托盘提供“战术与复盘”入口，主进程管理后台 Session。规范模块位于仓库 src，构建时复制到 Live 的 vendor/wsyx，发布时写入 resources/vendor/wsyx，更新清单将它归入 core。
+
+Windows 执行 npm run build:live 构建 Live，然后 python tools/package_windows.py 只归档 Live 的 win-unpacked。npm run pack:live 也可直接生成 Live ZIP。旧 npm run start:legacy 与 build:legacy-upstreams 仅供开发对照，不属于默认交付流程。本阶段没有生成可供下载的 Windows 发布包。
+
+下文是迁移前的嵌入式上游构建记录。
+
 # 内置上游 · Arknights Live 与 StrongholdAssistant
 
 本分支把 Arknights Live 与 StrongholdAssistant 都变成 WSYX 自有的可修改上游：源码、构建和打包都在本仓库内完成，最终用户只解压并运行 WSYX，不再下载或配置 `arknights-live.exe`、`StrongholdAssistant.exe`，不再安装 Node.js/.NET，也不再给自己的 Live 源码打实时导出补丁。

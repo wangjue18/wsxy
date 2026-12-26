@@ -32,6 +32,8 @@ files:
   - "!release/**"
 
 extraResources:
+  - from: vendor/wsyx
+    to: vendor/wsyx
   - from: bin/ak-cap.exe
     to: bin/ak-cap.exe
   - from: bin/ak-win.exe

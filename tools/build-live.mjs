@@ -107,6 +107,9 @@ if (!flags.has('--skip-pack')) {
 const output = join(fork, 'release', 'win-unpacked');
 const required = [
   'arknights-live.exe',
+  join('resources', 'vendor', 'wsyx', 'src', 'desktop', 'live-host.js'),
+  join('resources', 'vendor', 'wsyx', 'src', 'desktop', 'live-preload.cjs'),
+  join('resources', 'vendor', 'wsyx', 'src', 'tactics', 'worker.js'),
   join('resources', 'app', 'dist', 'engine', 'engine.js'),
   join('resources', 'app', 'data', 'versions.json'),
   join('resources', 'scripts', 'sim-spec-builder.mjs'),

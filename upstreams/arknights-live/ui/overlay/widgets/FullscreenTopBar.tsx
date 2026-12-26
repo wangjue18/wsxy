@@ -318,9 +318,9 @@ export function FullscreenTopBar({
               type="button"
               class={`ov-top-btn ${simRunning ? 'busy' : ''}`}
               onClick={onRerunSim}
-              title="让 WSYX 作战工作台重新推演当前局面（沿用其档位与锁定）"
+              title="让 战术 作战工作台重新推演当前局面（沿用其档位与锁定）"
             >
-              {simRunning ? '↻ WSYX 推演中' : '↻ WSYX 重算'}
+              {simRunning ? '↻ 战术 推演中' : '↻ 战术 重算'}
             </button>
           </div>
 

@@ -32,7 +32,7 @@ export function QuickModalLayer({ tab, state, tactics, assetsBase, onSelectTab, 
               class={`ov-tab-btn ${tab === 'sim' ? 'on' : ''}`}
               onClick={() => onSelectTab('sim')}
             >
-              WSYX 摆位
+              战术 摆位
             </button>
             <button
               class={`ov-tab-btn ${tab === 'team' ? 'on' : ''}`}
@@ -50,7 +50,7 @@ export function QuickModalLayer({ tab, state, tactics, assetsBase, onSelectTab, 
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {tab === 'sim' && (
               <button class="ov-btn" onClick={onRerunSim}>
-                ↻ 让 WSYX 重算
+                ↻ 让 战术 重算
               </button>
             )}
             {tab === 'attr' && (

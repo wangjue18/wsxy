@@ -5,3 +5,7 @@ out/
 .env
 runtime/
 .records/
+
+/upstreams/arknights-live/vendor/wsyx/
+
+__pycache__/

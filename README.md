@@ -1,4 +1,20 @@
-# WSYX · 卫戍协议插件融合版
+# Arknights Live · 整合版
+
+默认只启动 Arknights Live。现有战术搜索、三目标推荐、备战区换人、独立复测、装备追踪、随机结果分析、历史摘要、阵容计划和跨来源对局关联均由 Live 内置服务提供。无需启动 WSYX.exe 或 StrongholdAssistant.exe。
+
+- 在 Live 主面板或托盘打开“战术与复盘”。
+- 开启监听后自动跟随休整期。工作台关闭后，后台推演继续运行。
+- 悬浮窗保留敌情、装备追踪、三目标摆位和统计。
+- 内置工作台支持 JSONL 回放与 Live、StrongholdAssistant、ArkDPS 历史导入。
+- 旧 WSYX 默认目录的摘要在首次启动时复制到 Live 用户目录，原文件保留。
+
+开发启动使用 npm start。Windows 构建使用 npm run build:live，发布归档使用 python tools/package_windows.py。也可在 upstreams/arknights-live 执行 npm run pack:zip。旧工作台开发入口暂留 npm run start:legacy，供迁移对照。
+
+这里整合的是本仓库已实现的功能。三个上游尚未迁移的功能仍见 docs/ROADMAP.md。Windows 游戏内验证与本阶段发布包状态见 docs/HANDOFF.md。
+
+---
+
+# 早期 WSYX 架构记录
 
 面向《明日方舟》玩家的非官方、模块化本地作战工作台。目标是统一卫戍协议实战情报、阵容规划、战斗统计和历史复盘，并可继续接入其他工具。项目与游戏权利方及上游作者无隶属关系。
 

@@ -1,3 +1,15 @@
+# 当前默认架构 · Live 单应用
+
+Live 主进程加载随包 vendor/wsyx/src/desktop/live-host.js，直接管理 Session 和本地战术 worker。独立工作台的主进程不再参与正常启动，也不再拉起 WSYX.exe。新增工作台是 Live 所有的可选窗口，使用隔离 preload 与 live-workbench 前缀 IPC，校验发送窗口及主 frame。
+
+src 下的 core、plugins、tactics、desktop 是共享模块的规范源。Live 构建 UI 时执行 scripts/sync-workbench.cjs，复制到忽略版本控制的 vendor/wsyx，并写入 ESM package.json。electron-builder 将它放到 resources/vendor/wsyx，更新清单将此目录归入 core。tools/build-live.mjs 与 package_windows.py 校验关键资源。源目录没有复制旧 desktop/main.js。
+
+Live 默认开启自己的固定导出模块，工作进程仍通过只读局面和小型状态文件解耦。它们均由同一个应用拥有。退出 Live 关闭 Session，关闭工作台窗口保留实时跟随。窗口首次打开或重载时按顺序恢复缓存事件，渲染层完成状态初始化后才允许接收事件。原始录像与网络抓包不写入工作台摘要。
+
+Live 自己的用户目录下 workbench/state.json 保存摘要和关联。首次运行时仅在新文件不存在的情况下读取并验证旧默认 WSYX 目录的 state.json，再复制一份，保留原文件。所有导入继续使用原生文件选择器，64 MiB 上限及插件扩展名校验。导入页不再提供外部应用启动。
+
+以下保留迁移前设计与原模块契约作为背景。
+
 # 模块架构
 
 ## 目标结构

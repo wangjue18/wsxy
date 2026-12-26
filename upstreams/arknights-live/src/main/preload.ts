@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('api', {
   reveal: (file: string) => ipcRenderer.invoke('records:reveal', file),
   recordContextMenu: (file: string) => ipcRenderer.invoke('records:context-menu', file),
   onRecordsChanged: (cb: (payload: any) => void) => subscribe('records:changed', cb),
+  openWorkbench: () => ipcRenderer.invoke('workbench:open'),
   appInfo: () => ipcRenderer.invoke('app:info'),
   openAppDir: () => ipcRenderer.invoke('app:open-app-dir'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),

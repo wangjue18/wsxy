@@ -392,6 +392,7 @@ export function Career(props: Props) {
               <b class="brand-title">Arknights Live</b>
               {l.appInfo?.version && <span class="brand-ver">v{l.appInfo.version}</span>}
             </a>
+            <button class="nav-tab" onClick={() => void window.api?.openWorkbench()}>战术与复盘</button>
             <nav class="top-nav">
               {tabs
                 .filter((tab) => tab !== '攻略中心' || l.devMode)

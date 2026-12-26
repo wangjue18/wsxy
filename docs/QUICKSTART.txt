@@ -1,23 +1,12 @@
-WSYX 卫戍协议作战工作台  |  Windows x64 免安装版
-（内置 Arknights Live v0.3.1 与 StrongholdAssistant v1.5.0，无需另行下载或配置）
+Live 整合版 · Windows x64
 
-1. 在 Windows 中右键 ZIP，选择“全部解压”，再打开解压后的文件夹。
-2. 双击 WSYX.exe。请保留旁边的 resources、locales、DLL 等文件。无需安装 Node.js 或 .NET。
-3. 在“模块管理”中可直接导入历史文件。工作台配置和摘要保存在当前用户的 %APPDATA%\wsyx\workspace。
-4. 战术推演无需配置：直接前往“战术推演 → 打开 Live 回放”，选择 Live 单局 JSONL 回放。
-   工作台使用随包内置的 Arknights Live 引擎与模拟器，不再要求选择 exe、准备 Live 源码或打实时导出补丁。
-5. 如需实时跟随：在“模块管理 → Arknights Live”点击“启动内置程序”并确认其正在监听，
-   再到“战术推演 → 跟随实时局面”。离开页面或关闭数据会停止读取。实机监听与延迟仍待实测。
-6. StrongholdAssistant 也已内置：在“模块管理 → StrongholdAssistant”点击“启动内置程序”，
-   会直接打开随包的自包含程序，无需寻找 exe 或安装运行库。它需要系统自带的 WebView2；
-   识别/叠加游戏窗口等功能仍由它自己的窗口提供，部分机器上按它自己的设置可能请求管理员权限。
-7. ArkDPS 的程序本体未内置于发行包（非商业许可待确认）；它的 BattleRecord JSON 历史文件可直接导入，
-   打包版不显示下载或配置 ArkDPS exe 的入口。最终用户使用本包不需要另行获取任何上游程序。
+1. 完整解压 ZIP，双击 arknights-live.exe，保留旁边的 resources、locales 与 DLL。
+2. 在 Live 主面板配置游戏窗口并开启监听，战术服务会自动跟随休整期。
+3. 主面板或托盘的“战术与复盘”打开内置工作台，可调整三目标摆位、锁定、换人、有效叠层目标，查看随机结果并执行独立复测。
+4. 装备追踪、后续出怪、敌人属性与战斗统计继续显示在 Live 悬浮窗。
+5. 内置工作台支持打开 JSONL 回放，以及导入 Live、StrongholdAssistant、ArkDPS 的历史摘要、阵容计划并手动关联对局。
+6. 关闭工作台窗口后后台推演继续运行，退出 Live 时结束推演服务。
+7. 首次运行时，如果存在原 WSYX 默认用户目录的历史摘要，则复制到 Live 用户目录的 workbench 文件夹，原文件保留。
 
-本包已内置修改后的 Arknights Live（GPL-3.0-or-later，见其 LICENSE 与 WSYX-FORK-NOTICE.txt）
-和自包含的 StrongholdAssistant v1.5.0（GPL-3.0-only，见其 LICENSE、NOTICE 与 licenses/），
-不包含 ArkDPS 的代码/二进制，也未擅自引入 AlphaArk 原始权重。程序未做 Windows 代码签名。
-可对 ZIP 使用 PowerShell 的 Get-FileHash 核对同目录的 SHA-256 文件。
-
-使用说明  https://github.com/wangjue18/wsyx/blob/main/docs/TACTICS.md
-上游工具  https://github.com/wangjue18/wsyx/blob/main/docs/UPSTREAMS.md
+无需 WSYX.exe、StrongholdAssistant.exe、Node.js 或 .NET。
+仅已整合的功能可在 Live 内使用，上游其余未迁移能力仍见开发路线图。

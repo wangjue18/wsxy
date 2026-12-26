@@ -5,7 +5,6 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawn, type ChildProcess } from 'node:child_process';
 import { loadChessData, ChessData } from '../engine/chess';
 import { detectVersionFromRecord } from '../engine/version';
 import { LiveEngine, Step, Frame } from '../engine/engine';
@@ -138,49 +137,22 @@ function syncWsyxTeammateView(): void {
 }
 let lastNicLogSig = '';
 let lastWinLogSig = '';
-let embeddedWysxHost: ChildProcess | null = null;
-/** When this bundled Live was opened directly, start its bundled hidden WYSX helper. */
-function startCompanionWysxHost(): void {
-  if (isAutomatedShot || !app.isPackaged) return;
-  if (process.env.WSYX_EXPORT || process.env.WSYX_EXPORT_MODULE) return;
-  const resourcesPath = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  if (!resourcesPath) return;
-  const wysxResources = path.resolve(resourcesPath, '..', '..', '..');
-  const wysxExe = path.resolve(wysxResources, '..', 'WSYX.exe');
-  const exporter = path.join(wysxResources, 'app', 'src', 'tactics', 'exporter.cjs');
-  const exeExists = fs.existsSync(wysxExe), exporterExists = fs.existsSync(exporter);
-  appLogger?.info('wysx', 'companion auto-host check', { exe: wysxExe, exeExists, exporterExists });
-  if (!exeExists || !exporterExists) return;
-  // The same read-only export bridge used when WYSX launches Live. Only the
-  // owner differs: here Live starts a hidden WYSX auto-follow helper.
+let liveWorkbench: { open(): void; dispose(): void } | null = null;
+async function startLiveWorkbench(): Promise<void> {
+  if (isAutomatedShot) return;
+  const root = path.join(appPaths.runtimeRoot, 'vendor', 'wsyx');
+  const host = path.join(root, 'src', 'desktop', 'live-host.js');
+  const exporter = path.join(root, 'src', 'tactics', 'exporter.cjs');
+  const importModule = new Function('url', 'return import(url)') as (url: string) => Promise<any>;
+  const { createLiveWorkbench } = await importModule(pathToFileURL(host).href);
+  // Live owns the trusted exporter and the worker lifecycle, including direct launches.
   process.env.WSYX_EXPORT = '1';
   process.env.WSYX_EXPORT_MODULE = exporter;
-  try {
-    const env = { ...process.env };
-    delete env.ELECTRON_RUN_AS_NODE;
-    // Test/dev override so an isolated Live profile does not share the WYSX
-    // single-instance lock/user-data directory. Normal launches leave this unset.
-    const companionData = process.env.WSYX_COMPANION_USER_DATA_DIR;
-    const userDataArg = companionData ? `--user-data-dir=${companionData}` : null;
-    const child = spawn(wysxExe, [
-      '--auto-follow', `--parent-pid=${process.pid}`, ...(userDataArg ? [userDataArg] : []),
-    ], {
-      cwd: path.dirname(wysxExe), env, shell: false, stdio: 'ignore', windowsHide: true,
-    });
-    embeddedWysxHost = child;
-    child.once('spawn', () => appLogger?.info('wysx', 'companion auto-host started', { pid: child.pid }));
-    child.once('error', err => {
-      appLogger?.warn('wysx', 'companion auto-host failed', { message: err.message });
-      if (embeddedWysxHost === child) embeddedWysxHost = null;
-    });
-    child.once('exit', (code, signal) => {
-      appLogger?.info('wysx', 'companion auto-host exited', { code, signal });
-      if (embeddedWysxHost === child) embeddedWysxHost = null;
-    });
-    child.unref?.();
-  } catch (err) { /* Missing companion files just leave the manual WYSX workflow available. */
-    appLogger?.warn('wysx', 'companion auto-host could not start', { message: String(err) });
-  }
+  require(exporter).publish(null);
+  liveWorkbench = await createLiveWorkbench({
+    app, BrowserWindow, dialog, ipcMain,
+    location: appPaths.isPackaged ? appPaths.runtimeRoot : appPaths.appRoot,
+  });
 }
 const isAutomatedShot = process.argv.includes('--shot');
 // 自动化无头截图或显式指定 AK_DISABLE_GPU=1 时关闭硬件加速以保证 capturePage 稳定；
@@ -361,6 +333,7 @@ function refreshTrayMenu(): void {
         ]
       : []),
     { type: 'separator' as const },
+    { label: '战术与复盘', click: () => liveWorkbench?.open() },
     {
       label: '退出程序',
       click: () => {
@@ -949,7 +922,7 @@ function addMark(note = '', hotkey = false): { index: number; file: string } {
   return { index, file };
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
   appPaths = resolveAppPaths({
     isPackaged: Boolean(app.isPackaged),
@@ -959,7 +932,8 @@ app.whenReady().then(() => {
     exeDir: process.execPath ? path.dirname(process.execPath) : undefined,
   });
   appLogger = createAppLogger(appPaths.logsDir);
-  startCompanionWysxHost();
+  try { await startLiveWorkbench(); }
+  catch (error) { appLogger.warn('workbench', 'built-in workbench failed to start', { error: String(error) }); }
   buildFeatures = resolveBuildFeatures({
     appRoot: appPaths.appRoot,
     isPackaged: appPaths.isPackaged,
@@ -1203,6 +1177,7 @@ app.whenReady().then(() => {
     replaySimService.setPreferences(prefs);
     return prefs;
   });
+  ipcMain.handle('workbench:open', () => liveWorkbench?.open());
   ipcMain.handle('wsyx:tactics:get', () => {
     if (studioSource === 'replay' && replay.hasRecord()) {
       // A replay recommendation takes priority over the teammate feed while
@@ -2029,10 +2004,7 @@ app.on('will-quit', () => {
     autoUpdateTimer = null;
   }
   updaterService?.cancelDownload();
-  if (embeddedWysxHost) {
-    try { embeddedWysxHost.kill(); } catch { /* already exited */ }
-    embeddedWysxHost = null;
-  }
+  liveWorkbench?.dispose();
   careerIndex.stop();
   clearHotkeyRetry();
   if (tray && !tray.isDestroyed()) tray.destroy();

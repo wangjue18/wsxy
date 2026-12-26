@@ -54,27 +54,27 @@ interface WaitingInfo {
 
 function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): WaitingInfo {
   const text = (s: string): WaitingInfo => ({ busy: false, text: s });
-  if (!tactics) return text('等待连接 · 在 WSYX「战术推演」开启实时跟随');
+  if (!tactics) return text('等待内置战术服务同步局面');
   if (tactics.status === 'inactive' || !tactics.follow) {
-    return text(tactics.message || '在 WYX 「战术推演」开启实时跟随，即可在这里看到摆位建议');
+    return text(tactics.message || '在 Live 开启监听后，将自动显示摆位建议');
   }
   if (state.mySeat == null) return text('等待本局座位同步…');
   const identified = Number.isInteger(tactics.round) && typeof tactics.boardSignature === 'string';
   if (identified && !matchesWsyxState(tactics, state)) {
     const mate = viewingTeammateSeat(state);
-    return text(mate != null ? `WSYX 正在同步队友 ${mate}P 的摆位与漏怪预测…` : 'WSYX 正在同步当前摆位…');
+    return text(mate != null ? `战术 正在同步队友 ${mate}P 的摆位与漏怪预测…` : '战术 正在同步当前摆位…');
   }
-  if (tactics.status === 'error') return text(tactics.message || 'WSYX 推演失败');
-  if (tactics.status === 'stopped') return text(tactics.message || 'WSYX 推演已取消，可重新推演');
+  if (tactics.status === 'error') return text(tactics.message || '战术 推演失败');
+  if (tactics.status === 'stopped') return text(tactics.message || '战术 推演已取消，可重新推演');
   if (tactics.status === 'running') {
     const p = tactics.progress;
     return {
       busy: true,
-      text: p ? `WSYX 正在比较摆位　${p.done} / ${p.limit} 套 · 每套 ${p.seeds} 次` : 'WSYX 正在比较摆位…',
+      text: p ? `战术 正在比较摆位　${p.done} / ${p.limit} 套 · 每套 ${p.seeds} 次` : '战术 正在比较摆位…',
       progress: p,
     };
   }
-  return { busy: true, text: tactics.message || 'WSYX 正在准备当前局面…', progress: tactics.progress };
+  return { busy: true, text: tactics.message || '战术 正在准备当前局面…', progress: tactics.progress };
 }
 
 function StatusBody({ info }: { info: WaitingInfo }) {
@@ -141,7 +141,7 @@ function BoardPreview({ result, plan, assetsBase, display }: {
     <div
       class={`wsyx-board ${plan.key === 'stack' || plan.key === 'alternative' ? 'is-stack' : 'is-guard'}`}
       role="img"
-      aria-label="WSYX 推荐摆位棋盘预览：上方 x=5、左侧 y=2，箭头表示朝向"
+      aria-label="战术 推荐摆位棋盘预览：上方 x=5、左侧 y=2，箭头表示朝向"
     >
       {cells.map(({ x, y }) => {
         const key = `${x},${y}`;
@@ -205,7 +205,7 @@ function PlanView({
   const chosen = result.plans.find((p) => p.key === picked)
     ?? result.plans.find((p) => p.key === 'stack')
     ?? result.plans[0];
-  if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">WSYX 没有返回可用摆位。</div></div>;
+  if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">战术 没有返回可用摆位。</div></div>;
   const changes = changesFor(chosen, result.original);
   const bonds = Object.entries(chosen.byBond).sort((a, b) => b[1] - a[1]);
   const targets = result.targetBonds || [];
@@ -240,7 +240,7 @@ function PlanView({
 
   return (
     <>
-      <div class="wsyx-tabs" role="tablist" aria-label="WSYX 推荐方案">
+      <div class="wsyx-tabs" role="tablist" aria-label="战术 推荐方案">
         {result.plans.map((plan) => (
           <button
             key={plan.key}
@@ -417,7 +417,7 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
         class="ov-btn ov-btn-direct wsyx-icon-btn"
         data-direct-click="1"
         onClick={() => onRerun()}
-        title="让 WSYX 重新推演当前局面（沿用工作台的档位与锁定）"
+        title="让 战术 重新推演当前局面（沿用工作台的档位与锁定）"
       >↻</button>
       {onOpenDetail && (
         <button
@@ -443,7 +443,7 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
     <div class={`ov-card ov-card-pad ov-pred-card wsyx-card ${accent}`}>
       <div class="ov-row wsyx-head">
         <div class="wsyx-title-group">
-          <span class="ov-title">WSYX 摆位</span>
+          <span class="ov-title">战术 摆位</span>
           {round != null && <span class="ov-muted wsyx-round">R{round}{mateSeat != null ? ` · 队友 ${mateSeat}P` : ''}</span>}
         </div>
         <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />
@@ -473,7 +473,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
     return (
       <div class="wsyx-detail-empty">
         <div class="wsyx-status-text">{info.text}</div>
-        <div class="wsyx-detail-hint">WSYX 的摆位搜索在 WSYX 作战工作台中运行；保持「跟随实时局面」开启即可自动刷新。观战队友时，WSYX 会自动接收该队友的当前阵容并给出漏怪预测。</div>
+        <div class="wsyx-detail-hint">摆位搜索由 Live 内置战术服务执行并自动刷新。可在主面板“战术与复盘”调整档位与锁定。观战队友时自动切换到该队友的阵容。</div>
         <HeaderControls onRerun={onRerun} />
       </div>
     );
@@ -481,7 +481,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
   return (
     <div class="wsyx-detail">
       <div class="wsyx-detail-head">
-        <strong>WSYX 摆位推演</strong>
+        <strong>战术 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />
       </div>
       <PlanView result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed onRerun={onRerun} />

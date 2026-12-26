@@ -3,15 +3,18 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "卫戍协议与战斗分析模块化工作台",
+  "description": "Arknights Live 整合战术与复盘版",
   "main": "src/desktop/main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "npm --prefix upstreams/arknights-live start",
     "test": "node --test tests/*.test.js",
     "check": "node tools/check.mjs",
     "build:live": "node tools/build-live.mjs",
     "build:stronghold": "node tools/build-stronghold.mjs",
-    "build:upstreams": "node tools/build-live.mjs && node tools/build-stronghold.mjs"
+    "build:upstreams": "node tools/build-live.mjs",
+    "start:legacy": "electron .",
+    "pack:live": "npm --prefix upstreams/arknights-live run pack:zip",
+    "build:legacy-upstreams": "node tools/build-live.mjs && node tools/build-stronghold.mjs"
   },
   "engines": {
     "node": ">=22"

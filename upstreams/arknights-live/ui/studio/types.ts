@@ -151,6 +151,7 @@ export interface StudioBridgeApi {
   assetsBase: string;
   studioSetSource: (source: StudioSource) => Promise<StudioSource>;
   studioSetMode: (mode: StudioMode) => Promise<StudioMode>;
+  openWorkbench: () => Promise<void>;
   appInfo: () => Promise<AppInfo>;
   openAppDir?: () => Promise<void>;
   openDataDir: () => Promise<void>;
