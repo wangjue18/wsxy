@@ -104,7 +104,7 @@ test('Live v0.3.1 single and multi preparation views, pre-use predictions and ba
         assert.deepEqual(fights.map(f=>f.round),[14,15]);
         assert.ok(fights.every(f=>f.real>0 && f.players.length>0));
         assert.ok(r.benchEvaluated>0 && r.benchEvaluated<r.evaluated);
-        const fixed=await analyze(rt,snap,{allowBench:false});
+        const fixed=await analyze(rt,snap,{profile:'quick',allowBench:false});
         assert.equal(fixed.benchEvaluated,0);
         assert.deepEqual(fixed.baseline,r.baseline);
         assert.ok(fixed.scores.every(s=>s.board.every((u,i)=>u.uid===snap.board[i].uid)));

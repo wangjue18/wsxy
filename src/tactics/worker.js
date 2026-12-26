@@ -10,11 +10,11 @@ import { checkEntry, readFeed } from './feed.js';
 import { timeline, describe } from './replay.js';
 import { auditPredictions,compareForecast } from './prediction.js';
 import { forecast } from './forecast.js';
-import { profiles } from './placement.js';
+import { profiles, DEFAULT_PROFILE } from './placement.js';
 import { buildEquipmentSources } from './equipment-tracker.js';
 
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
-let profile='quick', allowBench=true, revision=0, selected=0, locks=[];
+let profile=DEFAULT_PROFILE, allowBench=true, revision=0, selected=0, locks=[];
 const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
 const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;

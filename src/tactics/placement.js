@@ -13,6 +13,7 @@ export const profiles = Object.freeze({
   normal: { boards: 32, seeds: 12 },
   deep: { boards: 72, seeds: 16 }
 });
+export const DEFAULT_PROFILE = 'normal';
 
 function boardRules(board, legal, summons, locked, bench) {
   const fixed = new Set([...locked, ...summons.map(s => s.ownerUid)]);
@@ -211,7 +212,7 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
   return {results,seeds:seeds.length,total};
 }
 
-export async function recommend({ board, summons = [], legal, locked = [], profile = 'quick',
+export async function recommend({ board, summons = [], legal, locked = [], profile = DEFAULT_PROFILE,
   bench = [], full = false, scoreRoster, evaluate, tacticalScore, signal, progress = () => {} }) {
   if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
   const { boards:limit, seeds:n } = profiles[profile];

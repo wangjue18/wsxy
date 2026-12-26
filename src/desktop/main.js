@@ -10,6 +10,7 @@ import {registry} from '../plugins/index.js';
 import {Store} from '../core/store.js';
 import {embeddedUpstream,embeddedModules,resolveLiveLocation} from '../tactics/embedded.js';
 import {OVERLAY_RUN_SCHEMA,nextOverlay} from '../tactics/overlay-live.js';
+import {DEFAULT_PROFILE} from '../tactics/placement.js';
 
 const root=dirname(fileURLToPath(import.meta.url));
 const exporterPath=fileURLToPath(new URL('../tactics/exporter.cjs',import.meta.url));
@@ -178,7 +179,7 @@ app.whenReady().then(()=>{
     try{req=JSON.parse(readFileSync(overlayRunFile,'utf8'));}catch{return;}
     if(req?.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=overlayRequestId)return;
     overlayRequestId=req.id;
-    try{session.command('run',{revision:overlayState.revision,profile:overlayState.profile||'quick',
+    try{session.command('run',{revision:overlayState.revision,profile:overlayState.profile||DEFAULT_PROFILE,
       locked:Array.isArray(overlayState.locked)?overlayState.locked:[]});}catch{}
   },350);
   overlayRunTimer.unref?.();

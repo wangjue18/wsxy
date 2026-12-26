@@ -10,7 +10,7 @@ const empty = async (_,seeds)=>seeds.map(()=>({leaks:0,gains:{}}));
 test('annealing crosses a score valley, proposes all three objectives and never ranks on its proxy',async()=>{
   const fixedTiles = new Map(board.map(u=>[u.uid,[row(u.y)]]));
   const options = {
-    board,legal:fixedTiles,
+    board,legal:fixedTiles,profile:'quick',
     tacticalScore(units) {
       // A single turn always loses points. Only coordinated turns can improve.
       const count = dir=>units.filter(u=>u.dir===dir).length;
@@ -90,7 +90,7 @@ test('all scored proposals respect identity, locked owners, reserved cells and b
 });
 
 test('flat tactical scores return the quick budget to local search',async()=>{
-  const opts={board,legal,evaluate:empty};
+  const opts={board,legal,evaluate:empty,profile:'quick'};
   const local=await recommend(opts);
   const mixed=await recommend({...opts,tacticalScore:()=>({combat:1,stack:0})});
   assert.equal(mixed.search.submitted,0);
@@ -100,7 +100,7 @@ test('flat tactical scores return the quick budget to local search',async()=>{
 test('IPC cancellation can interrupt the fast search before the next Live submission',async()=>{
   const controller=new AbortController();
   let evaluated=0, scored=0;
-  await assert.rejects(recommend({board,legal,signal:controller.signal,
+  await assert.rejects(recommend({board,legal,profile:'quick',signal:controller.signal,
     tacticalScore:()=>{
       if (++scored===1) setTimeout(()=>controller.abort(),0);
       return {combat:1,stack:0};

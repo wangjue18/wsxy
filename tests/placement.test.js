@@ -1,13 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recommend,scoreRuns,profiles } from '../src/tactics/placement.js';
+import { recommend,scoreRuns,profiles,DEFAULT_PROFILE } from '../src/tactics/placement.js';
 import { explainLeaks } from '../src/tactics/runtime.js';
 
 const a={uid:1,name:'甲',x:2,y:2,dir:0};
 const tile=y=>({x:2,y});
 const legal=new Map([[1,[tile(2),tile(3),tile(4)]]]);
 const equal=async (candidate,seeds)=>seeds.map(()=>({leaks:0,gains:{}}));
-const opts={board:[a],legal,evaluate:equal};
+const opts={board:[a],legal,evaluate:equal,profile:'quick'};
+test('the default recommendation profile is standard',async()=>{
+  assert.equal(DEFAULT_PROFILE,'normal');
+  const result=await recommend({board:[a],legal,evaluate:equal});
+  assert.equal(result.seeds,profiles.normal.seeds);
+  assert.equal(result.evaluated,12); // one operator only has 12 legal placements, below the standard cap of 32
+});
 test('two objectives rank the same samples and keep the baseline',async()=>{
   const flags=[],seen=new Set();
   const result=await recommend({...opts,progress:v=>flags.push(v),evaluate:async(board,seeds)=>{

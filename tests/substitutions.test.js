@@ -82,7 +82,7 @@ test('one, two and three substitutions respect live limits, locks, terrain and s
 });
 
 test('full bench needs a direct legal exchange, and in-place swaps remain distinct for independent verification',async()=>{
-  const opts={board:[board[0]],bench:[bench[0]],legal:new Map([[1,[tile(2)]],[6,[tile(3)]]]),
+  const opts={board:[board[0]],bench:[bench[0]],profile:'quick',legal:new Map([[1,[tile(2)]],[6,[tile(3)]]]),
     evaluate:async([u],seeds)=>seeds.map(()=>({leaks:u.uid===6?0:1,gains:{}}))};
   const blocked=await recommend({...opts,full:true});
   assert.equal(blocked.benchEvaluated,0);
