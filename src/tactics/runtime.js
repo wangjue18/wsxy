@@ -254,7 +254,7 @@ export function explainLeaks(score, raw) {
   return { kind, summary, details, topLeaked: top.slice(0, 5), timeoutRate };
 }
 
-export async function analyze(runtime, snapshot, {profile, locked=[], allowBench=true, targetBonds=[], signal, progress}={}) {
+export async function analyze(runtime, snapshot, {profile='normal', locked=[], allowBench=true, targetBonds=[], signal, progress, staged=profile==='normal', onPartial, simulateOnly=false}={}) {
   const base = build(runtime,snapshot);
   const { board:rules,raw } = runtime;
   const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
@@ -280,7 +280,7 @@ export async function analyze(runtime, snapshot, {profile, locked=[], allowBench
   const tacticalScore = routes && createTacticalScore({...geometry,loadouts:[...loadouts.values()],
     player:base.spec.players[0]});
   let bench = [], roster, scoreRoster;
-  if (allowBench && snapshot.bench?.length) {
+  if (allowBench && !simulateOnly && snapshot.isSelf!==false && snapshot.bench?.length) {
     if (validBench(snapshot,runtime.handSize,raw) && snapshot.bench.every(register)) {
       bench = snapshot.bench.map(({uid,name,slot})=>({uid,name,slot})).sort((a,b)=>a.slot-b.slot);
       roster = rosterBonds(runtime,base.gd,snapshot);
@@ -296,9 +296,28 @@ export async function analyze(runtime, snapshot, {profile, locked=[], allowBench
       };
     } else assumptions.push('备战区格位或干员数据不完整，本次仅调整场上干员');
   }
-  const evaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
+  const baseEvaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
+  const knownTargets = (Array.isArray(targetBonds)?targetBonds:[]).filter(id=>Object.hasOwn(raw.bonds,id));
+  // A selected, valid bond with no pilot gains still means zero, not "all bonds".
+  const evaluate = knownTargets.length ? async (...args) => (await baseEvaluate(...args)).map(run=>({
+    ...run,gains:{...Object.fromEntries(knownTargets.map(id=>[id,0])),...run.gains},
+  })) : baseEvaluate;
+  const metadata = {
+    assumptions,count:base.scheduledCount,mapName:raw.stages[snapshot.mapId].name,
+    tiles:[...map].map(([key,type])=>{const [row,y]=key.split(',').map(Number);return {x:row-offset,y,type};}),
+  };
+  if(simulateOnly||snapshot.isSelf===false){
+    const {profiles,scoreRuns}=await import('./placement.js');
+    const seeds=Array.from({length:profiles[profile].seeds},(_,i)=>i+1);
+    const runs=await evaluate(compact,seeds,signal);
+    signal?.throwIfAborted();
+    const baseline={...scoreRuns(runs),board:compact,changes:0,swaps:0};
+    return {...metadata,simulationOnly:true,baseline,guard:baseline,stack:baseline,balance:baseline,
+      same:true,search:{iterations:0,scored:0,submitted:0},scores:[baseline],evaluated:1,seeds:seeds.length,simulations:runs.length,benchEvaluated:0};
+  }
   const result = await recommend({board:compact, summons:snapshot.summons || [], legal, locked:pins,
-    bench,full:bench.length===runtime.handSize,targetBonds,scoreRoster,evaluate,tacticalScore,profile,signal,progress});
+    bench,full:bench.length===runtime.handSize,targetBonds,scoreRoster,evaluate,tacticalScore,profile,signal,progress,staged,
+    onPartial:result=>onPartial?.({...result,...metadata})});
   for (const score of result.scores || []) {
     const diagnosis = explainLeaks(score, raw);
     if (diagnosis) score.diagnosis = diagnosis;

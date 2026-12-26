@@ -1,3 +1,4 @@
+import {boardSignature} from '../tactics/overlay-live.js';
 import { sortBattleRows } from '../core/battle.js';
 import { targetRoutes, planChance } from '../tactics/prediction.js';
 import { references, planAt } from '../core/lineup.js';
@@ -74,7 +75,7 @@ function layerBreakdown(score,view) {
   if (stages.length) box.append(el('p','时点：' + stages.map(([label,n])=>label+' +'+num(n)).join('　'),'layer-stages'));
   return box;
 }
-function resultPanel(label,score,result,view,style) {
+function resultPanel(label,score,result,view,style,apply) {
   const base=result.baseline.board;
   const panel=group('card assessment '+style,el('h2',label),metrics(score),
   el('div','相对原位　平均漏怪 '+delta(score.leaks-result.baseline.leaks)+'　总叠层 '+delta(score.layers-result.baseline.layers),'diff'),
@@ -84,6 +85,7 @@ function resultPanel(label,score,result,view,style) {
     for (const line of score.diagnosis.details) why.append(el('p',line));
     panel.append(why);
   }
+  if(apply)panel.append(btn('应用此方案',()=>apply(style==='stack'?'stack':'guard',score)));
   const breakdown=layerBreakdown(score,view);
   if (breakdown) panel.append(breakdown);
   if (score.remaining!=null) panel.append(el('p','协防情景下平均剩余 '+num(score.remaining)+' 只'));
@@ -108,12 +110,12 @@ function resultPanel(label,score,result,view,style) {
   panel.append(el('p',bonds.join('　') || '本次未测得盟约新增层数','bonds'));
   return panel;
 }
-function boards(result,view) {
+function boards(result,view,apply) {
   const {baseline,guard,stack,balance,alternative}=result;
   const original=el('details');
   original.append(el('summary','原摆位　平均漏怪 '+num(baseline.leaks)+'　平均新增 '+num(baseline.layers)+' 层'),
     boardView(baseline.board,view.summons,result.tiles,baseline.board));
-  const box=group('outcome',el('p',result.mapName+' · '+result.evaluated+' 套摆位 × '+result.seeds+
+  const box=group('outcome',el('p',result.mapName+' · '+(result.finalists!=null&&result.pilotSeeds!==result.seeds?'初筛 '+result.evaluated+' 套、精评 '+result.finalists+' 套，共 '+result.simulations+' 场；精评每套 ':result.evaluated+' 套摆位 × ')+result.seeds+
     ' 次推演 · '+result.count+' 名预计敌人 · 本次搜索范围内排名'),original);
   if (result.benchEvaluated) box.append(el('p','其中 '+result.benchEvaluated+' 套包含备战区换人，装备随干员保留，按换人后的盟约推演。'));
   if (result.search?.submitted) box.append(el('p','模拟退火快速评分 '+result.search.scored+
@@ -121,16 +123,16 @@ function boards(result,view) {
   if (view.support.length) box.append(el('p','协防情景 · 假设队友能接住此前各轮为本席接住的数量，逐场估算剩余。原位平均剩余 '+
     num(baseline.remaining)+' 只。样本 '+view.support.map(x=>'R'+x.round+' 接住 '+x.caught+'/'+x.leaks).join('、')+'。不计入排名。'));
   if (result.targetRound>view.round) box.prepend(el('p','预演 R'+result.targetRound+' · 仅使用当前持有的干员，不含未来养成、悬赏及临时增援。','tip'));
-  if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+result.evaluated));
+  if (result.cap!=='any') box.append(el('p','符合叠层与平衡方案漏怪限制的摆位　'+result.eligible+' / '+(result.finalists??result.evaluated)));
   if (result.same) {
     box.append(el('p','两项目标同解。'+(alternative?'另列一套备选摆位，便于比较。':'没有其他可比较的摆位。'),'tip'));
   }
   const target=result.bond?(view.ctx.bondNames[result.bond]||result.bond)+'叠层最高':'叠层最高';
-  const pair=group('pair',resultPanel(result.same?'保血 · 漏怪最少 · '+target:'保血 · 漏怪最少',guard,result,view,'guard'));
-  if (!result.same) pair.append(resultPanel(target,stack,result,view,'stack'));
-  else if (alternative) pair.append(resultPanel('备选 · 按叠层排序',alternative,result,view,'stack'));
+  const pair=group('pair',resultPanel(result.same?'保血 · 漏怪最少 · '+target:'保血 · 漏怪最少',guard,result,view,'guard',apply));
+  if (!result.same) pair.append(resultPanel(target,stack,result,view,'stack',apply));
+  else if (alternative) pair.append(resultPanel('备选 · 按叠层排序',alternative,result,view,'stack',apply));
   if (balance===guard || balance===stack) box.append(el('p','平衡方案与'+(balance===guard?'保血':'叠层')+'方案同位。','tip'));
-  else pair.append(resultPanel('平衡 · 兼顾保血与叠层',balance,result,view,'guard'));
+  else pair.append(resultPanel('平衡 · 兼顾保血与叠层',balance,result,view,'guard',apply));
   box.append(el('p','平衡方案在符合限制的摆位中，尽量缩小平均漏怪和目标叠层相对各自最优值的最大差距。'),pair,el('p','位置按 (x,y) 标注，左下角为 (2,2)，向上 x 增加，向右 y 增加。高台用斜纹表示，描边表示调整，箭头表示朝向。'),
     el('p','叠层统计本场各盟约平均新增层数之和。结果受推演模型与抽样影响。'));
   if (result.assumptions.length) box.append(el('p',result.assumptions.join(' · '),'tip'));
@@ -138,7 +140,7 @@ function boards(result,view) {
 }
 
 const statusNames={inclusion:'条件下必含',certain:'规则确定',conditional:'有条件唯一',open:'候选范围',missing:'信息不足',blocked:'不可使用'};
-function searchPanel(raw,view,verify) {
+function searchPanel(raw,view,verify,apply) {
   const chart=group(''), report=group('validation');
   const filters={bond:'',cap:'any'};
   const cap=select('叠层与平衡方案漏怪限制',[
@@ -147,6 +149,7 @@ function searchPanel(raw,view,verify) {
   ],filters.cap,value=>{filters.cap=value;refresh();});
   const bond=select('目标盟约',[],'',value=>{filters.bond=value;refresh();});
   const check=btn('独立复测',()=>verify(filters));
+  check.disabled=!!raw.provisional;
   const panel=group('search-results',group('toolbar',el('small','叠层目标'),bond,cap,check),report,chart);
   function bondOptions() {
     const names=[...new Set(raw.scores.flatMap(s=>Object.keys(s.byBond)))].filter(id=>raw.scores.some(s=>s.byBond[id]>0));
@@ -160,7 +163,7 @@ function searchPanel(raw,view,verify) {
   function refresh() {
     report.replaceChildren();
     const current=rankLayouts(raw.scores,filters);
-    chart.replaceChildren(boards({...raw,...current},view));
+    chart.replaceChildren(boards({...raw,...current},view,apply));
   }
   function busy(value) {
     cap.disabled=check.disabled=value;
@@ -493,7 +496,7 @@ export function createTactics(api,message,getState=()=>({})) {
     const {round,seat,gameVersion,ctx,board,pinned}=view;
     const control=group('toolbar'), pane=group('battle'), status=group('simulation-status'), output=group('');
     view.follow=follow;
-    let search;
+    let search, modelResult;
     const panel=referencePanel(view,refs,planId,id=>{planId=id;fc.refresh();search?.bondOptions();});
     const fc=forecasts(view,send);
     const review=reviewPanel(view,send);
@@ -551,11 +554,31 @@ export function createTactics(api,message,getState=()=>({})) {
         busy(true);
         const bar=el('progress'); bar.max=m.limit; bar.value=m.done;
         if (!m.done) {search=null;output.replaceChildren();}
-        status.replaceChildren(bar,el('span','已测试 '+m.done+' / '+m.limit+' 套，每套 '+m.seeds+' 次'));
+        status.replaceChildren(bar,el('span',(m.stage==='finalize'?'正在精评 ':m.stage==='screen'?'正在初筛 ':'正在推演 ')+m.done+' / '+m.limit+' 套，每套 '+m.seeds+' 次'));
+      },
+      applyRejected() { status.append(el('p','方案已更新，请重新选择后应用。')); },
+      applied(m) {
+        busy(false);
+        status.replaceChildren(el('p','参考方案已固定，请手动照图调整。当前回合暂停自动重算。'),
+          btn('取消应用并重新推演',()=>send('release')));
+        output.replaceChildren(resultPanel('已应用方案',m.score,modelResult,view,'guard'));
+      },
+      partial(m) {
+        modelResult=m.result;
+        busy(true);
+        status.replaceChildren(el('p','推演中 · 暂定推荐，每套 '+m.result.seeds+' 次，尚未完成精评。'));
+        output.replaceChildren(searchPanel(m.result,view,()=>{},
+          (plan,score)=>send('apply',{plan,layoutSignature:boardSignature(score.board)})).panel);
       },
       result(m) {
+        modelResult=m.result;
         busy(false);status.replaceChildren();
-        search=searchPanel(m.result,view,filters=>send('verify',filters));
+        if(m.result.simulationOnly){
+          output.replaceChildren(el('p','观战队友，仅模拟当前阵容'),metrics(m.result.baseline));
+          return;
+        }
+        search=searchPanel(m.result,view,filters=>send('verify',filters),
+          (plan,score)=>send('apply',{plan,layoutSignature:boardSignature(score.board)}));
         output.replaceChildren(search.panel);
       },
       verifying(m) {

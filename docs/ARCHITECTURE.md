@@ -1,3 +1,13 @@
+## 分阶段推演与参考方案状态
+
+placement.recommend 保留全量评估路径供测试与对照。runtime.analyze 在标准档默认启用 staged，其他档位维持原策略。初筛使用共同的 1 至 4 号种子，staged.js 按三目标排名和均值波动选择精评名单，精评只请求 5 至 12 号种子。samples 缓存以候选对象保存初筛结果，最终 scores 仅包含等样本数的精评结果。原位始终保留。verifyLayouts 继续使用独立的 1001 至 1020 号种子，禁止对尚未精评的结果执行正式复测。
+
+worker 通过 partial 事件发布暂定结果，progress 不清除同次任务已发布的暂定结果。Live 的 result 契约记录 provisional、pilotSeeds、finalists、simulations，状态栏说明初筛与精评进度。模拟中间结果不跨 revision 复用。
+
+apply/release 是只读参考方案控制，未连接游戏操作接口。应用请求仅接受当前 revision 和已有候选，所有入口都携带完整摆位签名。Native IPC 通过 requestId 等待 worker 确认实际选中候选，过期请求明确拒绝，前端在确认前保留临时参考图，失败时撤销。worker 以数据会话、回合、席位、地图和版本约束固定状态，忽略同回合阵容变化触发的搜索。参考图放宽棋盘签名校验仅限本席已应用状态，仍检查回合及席位。释放后重新读取最新 feed。新局面或阶段退出时清除固定状态。
+
+isSelf:false 的快照在 runtime 中直接执行一次当前阵容的多样本评估，返回 simulationOnly，不生成候选。overlay 序列化时移除全部方案列表，界面只展示原阵容模拟值。
+
 # 当前默认架构 · Live 单应用
 
 Live 主进程加载随包 vendor/wsyx/src/desktop/live-host.js，直接管理 Session 和本地战术 worker。独立工作台的主进程不再参与正常启动，也不再拉起 WSYX.exe。新增工作台是 Live 所有的可选窗口，使用隔离 preload 与 live-workbench 前缀 IPC，校验发送窗口及主 frame。

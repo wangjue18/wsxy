@@ -331,3 +331,15 @@ test('DIY and transfer bondList operators count as 炎 in battle and round layer
     assert.ok((metaOnly.yanShip||0)>=2,'转炎后的渡桥在休整期结束时按自身实际盟约加层');
   } finally { await rt.close?.(); }
 });
+
+test('a selected valid bond with zero pilot gains remains the explicit objective',
+ {skip:!root,timeout:30000},async()=>{
+ const paths=layout(root),row=timeline(paths,join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-multi-full.jsonl')).find(x=>!x.effect&&x.entry.round===1);
+ const snapshot=checkEntry(row.entry).snapshot,rt=await loadRuntime(paths,snapshot.gameVersion);
+ try{
+  const id=Object.keys(rt.raw.bonds).find(id=>!snapshot.bonds.some(b=>b.id===id&&b.count>0));
+  const r=await analyze(rt,snapshot,{profile:'quick',targetBonds:[id],locked:snapshot.board.map(u=>u.uid)});
+  assert.deepEqual(r.targetBonds,[id]);
+  assert.ok(Object.hasOwn(r.baseline.byBond,id));
+ }finally{await rt.close()}
+});

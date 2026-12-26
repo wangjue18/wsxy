@@ -24,7 +24,8 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
   const overlayFile=join(stateDirectory,'overlay-tactics.json');
   const requestFile=join(stateDirectory,'overlay-tactics-run.json');
   let win=null, overlay=null, requestId=0, disposed=false, opening=false, pageReady=false, modeFollow=false, paused=false;
-  let history=[];
+  let history=[],requestSequence=0;
+  const applications=new Map();
   function writeOverlay(event) {
     const next=nextOverlay(overlay,event);
     if(!next)return;
@@ -38,6 +39,10 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
   }
   const session=new SessionClass(event=>{
     writeOverlay(event);
+    if(['applied','released','applyRejected'].includes(event.type)){
+      const pending=applications.get(event.requestId);
+      if(pending){clearTimeout(pending.timer);applications.delete(event.requestId);pending.resolve(event.type!=='applyRejected');}
+    }
     // Replay the latest state when the optional workbench window is opened.
     if(event.type==='opening')history=[];
     if(event.type==='view')history=history.filter(x=>['opening','index','loading'].includes(x.type));
@@ -45,7 +50,7 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     history.push(event);
     if(history.length>80)history.shift();
     if(pageReady&&win&&!win.isDestroyed())win.webContents.send('tactics-event',event);
-  });
+  },{stateDirectory});
   async function follow() {
     if(disposed||opening||(modeFollow&&session.child?.connected))return;
     opening=true;
@@ -97,7 +102,9 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     if(req.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=requestId)return;
     requestId=req.id;
     try{
-      session.command('run',{revision:overlay.revision,profile:overlay.profile||DEFAULT_PROFILE,
+      if(req.action==='apply'||req.action==='release'){
+        session.command(req.action,{revision:req.revision,plan:req.plan});
+      }else session.command('run',{revision:overlay.revision,profile:overlay.profile||DEFAULT_PROFILE,
         locked:overlay.locked||[],bonds:Array.isArray(req.bonds)?req.bonds:overlay.targetBonds||[]});
     }catch{/* keep the consumed request; the worker reports its own failure */}
   }
@@ -119,6 +126,17 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
   const timer=setInterval(checkRequest,1000);
   timer.unref?.();
   return {
+    apply(plan,revision,layoutSignature) {
+      if(disposed||!session.child?.connected||!overlay?.follow||overlay.revision!==revision)return false;
+      if(plan!==null&&(!overlay.result||overlay.result.simulationOnly||!['guard','stack','balance','alternative'].includes(plan)))return false;
+      const requestId=++requestSequence;
+      return new Promise(resolve=>{
+        const timer=setTimeout(()=>{applications.delete(requestId);resolve(false);},5000);
+        applications.set(requestId,{resolve,timer});
+        try{session.command(plan===null?'release':'apply',{revision,plan,layoutSignature,requestId});}
+        catch{clearTimeout(timer);applications.delete(requestId);resolve(false);}
+      });
+    },
     open() {
       if(disposed)return;
       if(win&&!win.isDestroyed()){win.show();win.focus();return;}
@@ -133,6 +151,7 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     dispose() {
       if(disposed)return;
       disposed=true;clearInterval(timer);watcher?.close();watcher=null;session.close();
+      for(const pending of applications.values()){clearTimeout(pending.timer);pending.resolve(false);}applications.clear();
       for(const channel of channels)ipcMain.removeHandler(channel);
       win?.destroy();win=null;
       writeOverlay({type:'opening',follow:false});

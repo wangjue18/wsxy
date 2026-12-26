@@ -13,6 +13,7 @@ import { forecast } from './forecast.js';
 import { profiles, DEFAULT_PROFILE } from './placement.js';
 import { buildEquipmentSources } from './equipment-tracker.js';
 
+const stateDirectory=process.env.WSYX_STATE_DIR||join(homedir(),'.wsyx');
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile=DEFAULT_PROFILE, allowBench=true, revision=0, selected=0, locks=[];
 let targetBonds=[];
@@ -21,7 +22,7 @@ const cancel = ()=>{ active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
 const runtimes=new Map();
 
-let simulated, replayFile, sourceId, bossReports, bossJob;
+let simulated, replayFile, sourceId, bossReports, bossJob, applied, currentScope, releaseLocks;
 async function reviewBoss() {
   if (timer || !replayFile || current.effect || current.entry.round<14 || bossJob) return;
   const controller=bossJob=new AbortController();
@@ -45,7 +46,9 @@ async function simulate(target) {
   progress({done:0,limit:profiles[profile].boards,seeds:profiles[profile].seeds});
   try {
     simulated={...battleSnapshot(current.entry,target),support:current.support};
-    const result=await analyze(runtime,simulated,{profile,allowBench,locked:locks,targetBonds,signal,progress});
+    const result=await analyze(runtime,simulated,{profile,allowBench,locked:locks,targetBonds,signal,progress,onPartial:result=>{
+      if(!signal.aborted){result.targetRound=simulated.round;lastSearch=result;send('partial',{result,targetBonds:[...targetBonds]});}
+    }});
     if (!signal.aborted) {
       result.targetRound=simulated.round;
       targetBonds=[...(result.targetBonds || [])];
@@ -57,7 +60,7 @@ async function simulate(target) {
 }
 
 async function validateWinners({bond,cap}) {
-  if (!lastSearch || active) return send('verifyFailure',{message:'请等待当前搜索结束'});
+  if (!lastSearch || lastSearch.provisional || active) return send('verifyFailure',{message:'请等待当前搜索结束'});
   const controller=active=new AbortController(), signal=controller.signal;
   try {
     const progress=stats=>{if (!signal.aborted) send('verifying',stats);};
@@ -70,7 +73,10 @@ async function validateWinners({bond,cap}) {
 
 async function select(index) {
   const row=rows[index];
+  const inheritedLocks=releaseLocks && releaseLocks.scope===currentScope ? releaseLocks.ids : [];
+  releaseLocks=null;
   if (!row) throw Error('局面不存在');
+  applied=null;
   cancel();
   bossJob?.abort(); bossJob=null;
   lastSearch=null; current=null;
@@ -87,7 +93,7 @@ async function select(index) {
   runtime=rt;
   const support=supportHistory(entry.support,seat,round);
   current={...row,support};
-  locks=[];
+  locks=inheritedLocks.filter(uid=>entry.snapshot?.board.some(u=>u.uid===uid));
   const board=entry.snapshot?.board.map(({uid,name,charId,x,y,dir})=>({uid,name,charId,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
@@ -103,11 +109,12 @@ function clearFeed(message) {
   if (notice===message) return;
   notice=message;
   cancel();
+  if(applied)send('released');
   revision++;
-  lastSearch=null; current=null; rows=[]; fingerprint=null;
+  applied=null;currentScope=null;releaseLocks=null;lastSearch=null; current=null; rows=[]; fingerprint=null;
   send('waiting',{message});
 }
-const teammateFile=join(homedir(),'.wsyx','overlay-teammate.json');
+const teammateFile=join(stateDirectory,'overlay-teammate.json');
 function readTeammate() {
   try {
     const data=JSON.parse(readFileSync(teammateFile,'utf8'));
@@ -127,6 +134,7 @@ function teammateEntry(snapshot) {
 function poll() {
   const teammate=readTeammate();
   if (teammate) {
+    applied=null;currentScope='teammate';
     const key='teammate:'+JSON.stringify(teammate);
     if (fingerprint===key) return;
     fingerprint=key; notice=null;
@@ -135,8 +143,12 @@ function poll() {
     return;
   }
   try {
-    const {session,entry}=readFeed(join(homedir(),'.wsyx','current.json'));
+    const {session,entry}=readFeed(join(stateDirectory,'current.json'));
     if (!entry) return clearFeed('等待本席进入休整期');
+    const scope=JSON.stringify([session,entry.round,entry.seat,entry.mapId,entry.gameVersion]);
+    currentScope=scope;
+    if(applied?.scope===scope)return;
+    applied=null;
     const key=JSON.stringify([session,entry]);
     if (fingerprint===key) return;
     fingerprint=key; notice=null;
@@ -162,7 +174,10 @@ async function handle(msg) {
     return select(Math.max(0,best));
   }
   if (msg.type==='select' && !timer && Number.isInteger(msg.index)) return select(msg.index);
-  if (!current || revision!==msg.revision) return;
+  if (!current || revision!==msg.revision) {
+    if(['apply','release'].includes(msg.type))send('applyRejected',{requestId:msg.requestId});
+    return;
+  }
   if (msg.type==='review' && !timer && current.review) return send('settled',{review:current.review});
   if (msg.type==='boss') return reviewBoss();
   if (msg.type==='stopBoss') {bossJob?.abort();bossJob=null;return send('bossReport',{message:'已取消'});}
@@ -175,14 +190,35 @@ async function handle(msg) {
       ? makeContext(runtime,checkEntry(entry)) : null);
     send('audit',{report});
   }
+  if(msg.type==='apply'){
+    if(!lastSearch||lastSearch.simulationOnly){send('applyRejected',{requestId:msg.requestId});return;}
+    const {rankLayouts}=await import('./placement.js');
+    const ranked=rankLayouts(lastSearch.scores,{bonds:lastSearch.targetBonds||[]});
+    const {boardSignature}=await import('./overlay-live.js');
+    const score=msg.layoutSignature
+      ? lastSearch.scores.find(score=>boardSignature(score.board)===msg.layoutSignature)
+      : msg.plan==='alternative'?ranked.alternative:ranked[msg.plan];
+    if(!score){send('applyRejected',{requestId:msg.requestId});return;}
+    cancel();
+    applied={scope:currentScope,plan:msg.plan};
+    send('applied',{plan:msg.plan,score,requestId:msg.requestId});
+    return;
+  }
+  if(msg.type==='release'){
+    applied=null;fingerprint=null;send('released',{requestId:msg.requestId});
+    if(timer){releaseLocks={scope:currentScope,ids:[...locks]};return poll();}
+    return simulate();
+  }
   if (msg.type==='verify') return validateWinners(msg);
   if (msg.type==='cancel') { cancel(); send('stopped'); }
   if (msg.type==='run' && Object.hasOwn(profiles,msg.profile)) {
+    const wasApplied=!!applied;applied=null;
     profile=msg.profile;
     if (typeof msg.allowBench==='boolean') allowBench=msg.allowBench;
     if (Array.isArray(msg.bonds)) targetBonds=[...new Set(msg.bonds.filter(id=>typeof id==='string' && id))];
     const ids=new Set(current.entry.snapshot?.board.map(u=>u.uid));
     locks=msg.locked.filter(uid=>ids.has(uid));
+    if(wasApplied&&timer){releaseLocks={scope:currentScope,ids:[...locks]};fingerprint=null;return poll();}
     return simulate(msg.target);
   }
 }

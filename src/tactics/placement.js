@@ -1,3 +1,4 @@
+import {shortlistStages} from './staged.js';
 import {afterSupport} from './review.js';
 import {anneal} from './anneal.js';
 import {substitutions} from './substitutions.js';
@@ -218,24 +219,36 @@ export async function verifyLayouts(scores,filters,evaluate,signal,progress=()=>
 }
 
 export async function recommend({ board, summons = [], legal, locked = [], profile = DEFAULT_PROFILE,
-  bench = [], full = false, targetBonds = [], scoreRoster, evaluate, tacticalScore, signal, progress = () => {} }) {
+  bench = [], full = false, targetBonds = [], scoreRoster, evaluate, tacticalScore, signal, staged = false, onPartial = () => {}, progress = () => {} }) {
   if (!Object.hasOwn(profiles, profile)) throw Error('未知推演档位');
   const { boards:limit, seeds:n } = profiles[profile];
   const rules = boardRules(board, legal, summons, locked, bench);
   const seeds = Object.freeze(Array.from({length:n},(_,i) => i+1));
-  const seen = new Set(), scores = [];
+  const pilot = staged ? Math.min(4,n) : n;
+  const searchSeeds = seeds.slice(0,pilot);
+  const seen = new Set(), scores = [], samples = new Map();
+  let simulations = 0;
+  const requestedTargets=[...new Set((Array.isArray(targetBonds)?targetBonds:[]).filter(id=>typeof id==='string'))];
+  const targets = (rows=scores) => requestedTargets.filter(id=>rows.some(s=>Object.hasOwn(s.byBond,id)));
+  const summarize = (rows,partial=false) => ({
+    baseline:rows[0],...rankLayouts(rows,{bonds:targets(rows)}),targetBonds:targets(rows),scores:rows,
+    evaluated:rows.length,benchEvaluated:rows.filter(s=>s.swaps).length,
+    seeds:partial?pilot:n,provisional:partial,pilotSeeds:pilot,simulations,
+  });
   async function sample(candidate) {
     signal?.throwIfAborted();
     const key = signature(candidate);
     if (seen.has(key)) return;
     seen.add(key);
-    const runs = await evaluate(candidate, seeds, signal);
+    const runs = await evaluate(candidate, searchSeeds, signal);
     signal?.throwIfAborted();
-    if (runs.length !== n) throw Error('推演样本数量不一致，无法比较');
+    if (runs.length !== searchSeeds.length) throw Error('推演样本数量不一致，无法比较');
     const stats = scoreRuns(runs);
     const swaps = candidate.filter((p,i)=>p.uid!==board[i].uid).length;
-    scores.push({ ...stats, board:candidate, swaps, changes:candidate.filter((p,i) => moved(p, board[i])).length });
-    progress({ done:scores.length, limit, seeds:n });
+    const score = { ...stats, board:candidate, swaps, changes:candidate.filter((p,i) => moved(p, board[i])).length };
+    scores.push(score);samples.set(score,runs);simulations+=runs.length;
+    progress({ done:scores.length, limit, seeds:pilot, stage:staged?'screen':'full', simulations });
+    if(staged&&scores.length>=4&&scores.length%4===0)onPartial(summarize([...scores],true));
   }
   await sample(board);
   const movable = board.filter(u=>!rules.fixed.has(u.uid)).length;
@@ -269,8 +282,7 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     if (scores.length >= initialLimit) break;
     await sample(candidate);
   }
-  const requestedTargets=[...new Set((Array.isArray(targetBonds)?targetBonds:[]).filter(id=>typeof id==='string'))];
-  const validTargets=requestedTargets.filter(id=>scores.some(s=>Object.hasOwn(s.byBond,id)));
+  const validTargets=targets();
   const { guard, stack, balance } = rankLayouts(scores,{bonds:validTargets},false);
   const sources = [neighbors(guard.board, legal, rules, 1)];
   if (guard !== stack) sources.push(neighbors(stack.board, legal, rules, 2));
@@ -289,6 +301,25 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
     await sample(candidate);
   }
   if (search) search.submitted += scores.length-before;
-  return { baseline:scores[0], ...rankLayouts(scores,{bonds:validTargets}), targetBonds:validTargets, scores,
-    evaluated:scores.length, benchEvaluated:scores.filter(s=>s.swaps).length, seeds:n, search };
+  const screened=scores.length;
+  let complete=scores;
+  if(staged&&pilot<n){
+    onPartial(summarize([...scores],true));
+    const finalists=shortlistStages(scores,samples,{
+      gain:score=>targetGain(score,validTargets),guardOrder,
+      minimum:Math.min(8,scores.length),maximum:Math.min(16,scores.length),
+    });
+    complete=[];
+    for(const score of finalists){
+      signal?.throwIfAborted();
+      const extra=await evaluate(score.board,seeds.slice(pilot),signal);
+      signal?.throwIfAborted();
+      if(extra.length!==n-pilot)throw Error('精评样本不足');
+      simulations+=extra.length;
+      complete.push({...score,...scoreRuns([...samples.get(score),...extra])});
+      progress({done:complete.length,limit:finalists.length,seeds:n,stage:'finalize',simulations,screened});
+    }
+  }
+  return {...summarize(complete),evaluated:screened,screened,finalists:complete.length,
+    benchEvaluated:scores.filter(s=>s.swaps).length,simulations,pilotSeeds:pilot,search};
 }

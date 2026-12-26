@@ -38,6 +38,11 @@ export interface WsyxTacticsPlan extends WsyxTacticsScore {
 }
 
 export interface WsyxTacticsResult {
+  simulationOnly?: boolean;
+  provisional?: boolean;
+  finalists?: number;
+  simulations?: number;
+  pilotSeeds?: number;
   mapName: string;
   count: number;
   evaluated: number;
@@ -98,7 +103,8 @@ export interface WsyxTacticsState {
   boardSignature?: string;
   locked?: number[];
   targetBonds?: string[];
-  progress?: { done: number; limit: number; seeds: number };
+  appliedPlan?: string;
+  progress?: { done: number; limit: number; seeds: number; stage?: string };
   result?: WsyxTacticsResult;
   intel?: WsyxTacticsIntel;
 }
@@ -123,6 +129,7 @@ export function overlayBoardSignature(board: WsyxStateIdentity['board']): string
 export function matchesWsyxState(payload: WsyxTacticsState, state: WsyxStateIdentity): boolean {
   const target = state.viewingSeat != null && state.viewingSeat !== state.mySeat ? state.viewingSeat : state.mySeat;
   if (!payload.follow || payload.round !== state.round || payload.seat !== target) return false;
+  if (payload.appliedPlan && target === state.mySeat) return true;
   if (payload.boardSignature !== overlayBoardSignature(state.board)) return false;
   // A sale, merge or bench rearrangement can invalidate a swap without moving a board piece.
   return payload.result?.plans.every(plan => plan.board.every(unit => unit.fromSlot == null ||

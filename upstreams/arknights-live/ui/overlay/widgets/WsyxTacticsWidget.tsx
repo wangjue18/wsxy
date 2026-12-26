@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ViewState } from '@shared/types';
 import {
-  matchesWsyxState,
+  matchesWsyxState, overlayBoardSignature,
   type WsyxTacticsPlan,
   type WsyxTacticsResult,
   type WsyxTacticsScore,
@@ -43,13 +43,13 @@ function viewingTeammateSeat(state: ViewState): number | null {
 }
 
 function usableResult(state: ViewState, tactics: WsyxTacticsState | null): tactics is WsyxTacticsState & { result: WsyxTacticsResult } {
-  return Boolean(tactics && tactics.status === 'ready' && tactics.result && matchesWsyxState(tactics, state));
+  return Boolean(tactics && (tactics.status === 'ready' || tactics.status === 'running') && tactics.result && matchesWsyxState(tactics, state));
 }
 
 interface WaitingInfo {
   busy: boolean;
   text: string;
-  progress?: { done: number; limit: number; seeds: number };
+  progress?: { done: number; limit: number; seeds: number; stage?: string };
 }
 
 function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): WaitingInfo {
@@ -62,19 +62,19 @@ function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): Waitin
   const identified = Number.isInteger(tactics.round) && typeof tactics.boardSignature === 'string';
   if (identified && !matchesWsyxState(tactics, state)) {
     const mate = viewingTeammateSeat(state);
-    return text(mate != null ? `战术 正在同步队友 ${mate}P 的摆位与漏怪预测…` : '战术 正在同步当前摆位…');
+    return text(mate != null ? `战术服务正在同步队友 ${mate}P 的摆位与漏怪预测…` : '战术服务正在同步当前摆位…');
   }
-  if (tactics.status === 'error') return text(tactics.message || '战术 推演失败');
-  if (tactics.status === 'stopped') return text(tactics.message || '战术 推演已取消，可重新推演');
+  if (tactics.status === 'error') return text(tactics.message || '战术推演失败');
+  if (tactics.status === 'stopped') return text(tactics.message || '战术推演已取消，可重新推演');
   if (tactics.status === 'running') {
     const p = tactics.progress;
     return {
       busy: true,
-      text: p ? `战术 正在比较摆位　${p.done} / ${p.limit} 套 · 每套 ${p.seeds} 次` : '战术 正在比较摆位…',
+      text: p ? `${p.stage === 'finalize' ? '正在精评' : p.stage === 'screen' ? '正在初筛' : '正在推演'}　${p.done} / ${p.limit} 套 · 每套 ${p.seeds} 次` : '战术服务正在比较摆位…',
       progress: p,
     };
   }
-  return { busy: true, text: tactics.message || '战术 正在准备当前局面…', progress: tactics.progress };
+  return { busy: true, text: tactics.message || '战术服务正在准备当前局面…', progress: tactics.progress };
 }
 
 function StatusBody({ info }: { info: WaitingInfo }) {
@@ -191,6 +191,7 @@ function PlanView({
   viewingMateSeat = null,
   detailed = false,
   onRerun,
+  appliedPlan, onApply,
 }: {
   result: WsyxTacticsResult;
   round: number | undefined;
@@ -198,14 +199,26 @@ function PlanView({
   assetsBase: string;
   viewingMateSeat?: number | null;
   detailed?: boolean;
+  appliedPlan?: string;
+  onApply?: (plan: string | null) => void | Promise<boolean>;
   onRerun?: (bonds?: string[]) => void;
 }) {
   const [picked, setPicked] = useState('stack');
+  const [applying,setApplying]=useState(false);
+  const [applyError,setApplyError]=useState('');
   const [unitDisplay, setUnitDisplay] = useUnitDisplay();
   const chosen = result.plans.find((p) => p.key === picked)
     ?? result.plans.find((p) => p.key === 'stack')
     ?? result.plans[0];
-  if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">战术 没有返回可用摆位。</div></div>;
+  if(result.simulationOnly || viewingMateSeat != null) return (
+    <div class="wsyx-status-body">
+      <strong>队友当前阵容模拟</strong>
+      <div>均漏 {fmtNum(result.original.leaks)} · 最多 {result.original.worst} · 零漏 {fmtPct(result.original.clear)}</div>
+      <div>预计新增 {fmtNum(result.original.layers)} 层 · {result.seeds} 次样本</div>
+      <small>观战时仅模拟当前阵容，不搜索或展示摆位方案。</small>
+    </div>
+  );
+  if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">战术服务没有返回可用摆位。</div></div>;
   const changes = changesFor(chosen, result.original);
   const bonds = Object.entries(chosen.byBond).sort((a, b) => b[1] - a[1]);
   const targets = result.targetBonds || [];
@@ -240,6 +253,19 @@ function PlanView({
 
   return (
     <>
+      {result.provisional && <div class="wsyx-application-note">{appliedPlan ? '已固定暂定方案' : '推演中 · 暂定推荐'} · 每套 {result.seeds} 次，尚未精评</div>}
+      {onApply && <div class="wsyx-application-note" data-interactive-surface="1">
+        <button type="button" class="ov-btn ov-btn-direct" data-direct-click="1"
+          disabled={applying}
+          onClick={async () => {
+            setApplying(true);setApplyError('');
+            try { if(await onApply(appliedPlan ? null : chosen.key)===false)setApplyError('方案已更新或服务未就绪，请等待后重试。'); }
+            finally { setApplying(false); }
+          }}
+        >{applying ? '正在固定…' : appliedPlan ? '取消应用并重算' : '应用'}</button>
+        <span>{applying ? '正在确认应用，请确认后再手动调整。' : appliedPlan ? '参考方案已固定，请手动照图调整；当前回合暂停自动重算。' : '应用后固定参考图，方便手动调整。'}</span>
+      </div>}
+      {applyError && <div class="wsyx-application-note">{applyError}</div>}
       <div class="wsyx-tabs" role="tablist" aria-label="战术 推荐方案">
         {result.plans.map((plan) => (
           <button
@@ -409,6 +435,37 @@ function PlanView({
   );
 }
 
+function useReference(state: ViewState, remote: WsyxTacticsState | null): [WsyxTacticsState | null, (plan: string | null) => Promise<boolean>] {
+  const [pin,setPin]=useState<{value:WsyxTacticsState;at:number}|null>(null);
+  const valid=Boolean(pin && remote?.follow && state.phase==='prep' &&
+    pin.value.round===state.round && pin.value.seat===state.mySeat &&
+    viewingTeammateSeat(state)==null && pin.value.revision===remote.revision);
+  useEffect(()=>{
+    if(pin && (!valid || remote?.appliedPlan || remote?.status==='error' || remote?.status==='stopped' ||
+      (remote?.progress?.done===0 && remote.updatedAt>pin.at)))setPin(null);
+  },[pin,valid,remote?.appliedPlan,remote?.status,remote?.updatedAt,remote?.progress?.done]);
+  const current=valid?pin!.value:remote;
+  const apply=async(plan:string|null)=>{
+    if(!current||!Number.isInteger(current.revision))return false;
+    const bridge=window.overlayApi ?? window.api;
+    if(!bridge?.wsyxTacticsApply)return false;
+    let layoutSignature: string | undefined;
+    if(plan){
+      const selected=current.result?.plans.find(p=>p.key===plan);
+      if(!selected||!current.result)return false;
+      layoutSignature=overlayBoardSignature(selected.board.map(u=>({id:u.uid,x:u.x,y:u.y,dn:u.dir})));
+      setPin({at:Date.now(),value:{...current,status:'ready',appliedPlan:plan,
+        result:{...current.result,plans:[selected]}}});
+    }else setPin(null);
+    try{
+      const accepted=await bridge.wsyxTacticsApply(plan,current.revision!,layoutSignature);
+      if(!accepted)setPin(null);
+      return accepted;
+    }catch{setPin(null);return false;}
+  };
+  return [current,apply];
+}
+
 function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpenDetail?: () => void }) {
   return (
     <div class="wsyx-controls">
@@ -417,7 +474,7 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
         class="ov-btn ov-btn-direct wsyx-icon-btn"
         data-direct-click="1"
         onClick={() => onRerun()}
-        title="让 战术 重新推演当前局面（沿用工作台的档位与锁定）"
+        title="重新推演当前局面（沿用工作台的档位与锁定）"
       >↻</button>
       {onOpenDetail && (
         <button
@@ -432,7 +489,8 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
   );
 }
 
-export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenDetail }: WidgetProps) {
+export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun, onOpenDetail }: WidgetProps) {
+  const [tactics,apply]=useReference(state,remote);
   const ready = usableResult(state, tactics);
   const info = ready ? null : waitingInfo(state, tactics);
   const accent = !ready && (tactics?.status === 'error') ? 'accent-rose' : 'accent-cyan';
@@ -443,7 +501,7 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
     <div class={`ov-card ov-card-pad ov-pred-card wsyx-card ${accent}`}>
       <div class="ov-row wsyx-head">
         <div class="wsyx-title-group">
-          <span class="ov-title">战术 摆位</span>
+          <span class="ov-title">{mateSeat == null ? '战术摆位' : '队友战斗模拟'}</span>
           {round != null && <span class="ov-muted wsyx-round">R{round}{mateSeat != null ? ` · 队友 ${mateSeat}P` : ''}</span>}
         </div>
         <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />
@@ -452,7 +510,8 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
         && <WsyxEquipmentTracker intel={tactics.intel} />}
       {ready
         ? <>
-          <PlanView result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} onRerun={onRerun} />
+          {tactics.status === 'running' && <StatusBody info={waitingInfo(state,tactics)} />}
+          <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} onRerun={onRerun} />
           <WsyxWaveIntel state={state} tactics={tactics} />
         </>
         : <StatusBody info={info!} />}
@@ -460,12 +519,13 @@ export function WsyxTacticsWidget({ state, tactics, assetsBase, onRerun, onOpenD
   );
 }
 
-export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
+export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun }: {
   state: ViewState;
   tactics: WsyxTacticsState | null;
   assetsBase: string;
   onRerun: (bonds?: string[]) => void;
 }) {
+  const [tactics,apply]=useReference(state,remote);
   const ready = usableResult(state, tactics);
   const mateSeat = viewingTeammateSeat(state);
   if (!ready) {
@@ -484,7 +544,7 @@ export function WsyxTacticsDetail({ state, tactics, assetsBase, onRerun }: {
         <strong>战术 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />
       </div>
-      <PlanView result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed onRerun={onRerun} />
+      <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed onRerun={onRerun} />
       {tactics.intel && tactics.round === state.round && state.phase === 'prep'
         && <WsyxEquipmentTracker intel={tactics.intel} />}
       <WsyxWaveIntel state={state} tactics={tactics} />

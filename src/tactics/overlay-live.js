@@ -53,13 +53,15 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
   const plans = [];
   const seen = new Set();
   const add = (key, label, value) => {
-    if (!value) return;
+    if (!value || result.simulationOnly) return;
     const sig = boardSignature(value.board);
     if (seen.has(sig)) return;
     seen.add(sig);
     plans.push({ key, label, ...score(value, portraits, targetBonds) });
   };
-  if (result.same) {
+  if (result.simulationOnly) {
+    // Teammates receive a current-board simulation without placement proposals.
+  } else if (result.same) {
     add('guard', '保血·叠层同解', result.guard);
     add('alternative', '备选', result.alternative);
   } else {
@@ -90,6 +92,8 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
     ...(result.search?.submitted ? {search:{
       scored:numberOr(result.search.scored), submitted:numberOr(result.search.submitted)
     }} : {}),
+    simulationOnly:!!result.simulationOnly,provisional:!!result.provisional,
+    simulations:result.simulations,finalists:result.finalists,pilotSeeds:result.pilotSeeds,
     same: !!result.same,
     assumptions: Array.isArray(result.assumptions) ? result.assumptions.map(String) : [],
     targetBonds, bondChoices,
@@ -108,14 +112,14 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
 function inactive(now) {
   return {
     schema: OVERLAY_SCHEMA, updatedAt: now, follow: false, status: 'inactive',
-    message: '在 WSYX 作战工作台的「战术推演」开启实时跟随后，这里会显示本席摆位建议。',
+    message: '在 Live 开启监听后，内置战术服务会自动显示本席摆位建议。',
   };
 }
 
 function withRevision(revision) {
   return {
     schema: OVERLAY_SCHEMA, follow: true, revision,
-    status: 'loading', message: 'WSYX 正在准备当前局面…',
+    status: 'loading', message: '战术服务正在准备当前局面…',
   };
 }
 
@@ -164,7 +168,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
   const type = event?.type;
   if (type === 'opening') {
     return event.follow
-      ? { schema: OVERLAY_SCHEMA, updatedAt: now, follow: true, revision: null, status: 'waiting', message: '正在连接 WSYX 战术推演…' }
+      ? { schema: OVERLAY_SCHEMA, updatedAt: now, follow: true, revision: null, status: 'waiting', message: '正在连接内置战术服务…' }
       : inactive(now);
   }
   if (type === 'waiting') {
@@ -187,7 +191,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
     : { ...withRevision(revision), updatedAt: now };
   switch (type) {
     case 'loading':
-      return { ...next, status: 'loading', message: 'WSYX 已切换局面，正在准备推演…', progress: undefined, result: undefined };
+      return { ...next, status: 'loading', message: '战术服务已切换局面，正在准备推演…', progress: undefined, result: undefined };
     case 'view':
       {
         const units = Array.isArray(event.ctx?.units) ? event.ctx.units : event.board || [];
@@ -195,7 +199,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         const unitMeta = Object.fromEntries(units.filter(u => u && Number.isInteger(u.uid)).map(u => [u.uid,
           { name: u.name || `#${u.uid}`, charId: u.charId || '' }]));
       return {
-        ...next, status: 'loading', message: 'WSYX 正在推演当前摆位…',
+        ...next, status: 'loading', message: '战术服务正在推演当前摆位…',
         round: event.round, seat: event.seat, gameVersion: event.gameVersion, profile: event.profile,
         ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         boardSignature: boardSignature(event.board),
@@ -204,32 +208,39 @@ export function nextOverlay(previous, event, now = Date.now()) {
         portraits, unitMeta,
         summons: Array.isArray(event.summons) ? event.summons.map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })) : [],
         intel: intelFromEvent(event),
-        progress: undefined, result: undefined,
+        progress: undefined, result: undefined, appliedPlan:undefined,
       };
       }
     case 'progress':
       return {
-        ...next, status: 'running', message: 'WSYX 正在比较摆位…',
+        ...next, status: 'running', message: '战术服务正在比较摆位…',
         profile: event.profile || next.profile,
         locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
         ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
-        progress: { done: numberOr(event.done), limit: numberOr(event.limit), seeds: numberOr(event.seeds) },
-        result: undefined,
+        progress: { done: numberOr(event.done), limit: numberOr(event.limit), seeds: numberOr(event.seeds), ...(typeof event.stage==='string'?{stage:event.stage}:{}) },
+        result: event.done===0?undefined:next.result,appliedPlan:event.done===0?undefined:next.appliedPlan,
       };
+    case 'partial':
     case 'result':
       return {
-        ...next, status: 'ready', message: '',
+        ...next, status: type==='partial'?'running':'ready', message: type==='partial'?'推演中 · 暂定推荐':'',
         profile: event.profile || next.profile,
         locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
         ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
-        progress: undefined,
+        progress: type==='partial'?next.progress:undefined,appliedPlan:undefined,
         result: summarizePlacement(event.result, next.bondNames, next.portraits, next.summons, next.unitMeta),
       };
+    case 'released':
+      return {...next,appliedPlan:undefined};
+    case 'applied':
+      if(!next.result||next.result.simulationOnly)return null;
+      return {...next,status:'ready',appliedPlan:'guard',progress:undefined,message:'已应用参考方案，手动调整期间暂停重算',
+        result:{...next.result,plans:[{key:'guard',label:'已应用方案',...score(event.score,next.portraits,next.result.targetBonds)}]}};
     case 'failure':
     case 'error':
-      return { ...next, status: 'error', message: event.message || 'WSYX 推演失败', progress: undefined, result: undefined };
+      return { ...next, status: 'error', message: event.message || '战术推演失败', progress: undefined, result: undefined };
     case 'stopped':
-      return { ...next, status: 'stopped', message: 'WSYX 推演已取消，可重新推演', progress: undefined, result: undefined };
+      return { ...next, status: 'stopped', message: '战术推演已取消，可重新推演', progress: undefined, result: undefined };
     default:
       return null;
   }

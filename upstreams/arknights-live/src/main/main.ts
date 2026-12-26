@@ -98,6 +98,8 @@ function requestWsyxTacticsRun(input?: unknown): boolean {
     fs.writeFileSync(wsyxTacticsRunFile, JSON.stringify({
       schema: WSYX_TACTICS_RUN_SCHEMA, id: Math.max(Date.now(), previous + 1), requestedAt: Date.now(),
       ...(bonds === null ? {} : { bonds }),
+      ...(input && typeof input === 'object' && ['apply','release'].includes((input as any).action)
+        ? {action:(input as any).action,plan:(input as any).plan,revision:(input as any).revision}:{}),
     }), 'utf8');
     return true;
   } catch { return false; }
@@ -137,7 +139,7 @@ function syncWsyxTeammateView(): void {
 }
 let lastNicLogSig = '';
 let lastWinLogSig = '';
-let liveWorkbench: { open(): void; dispose(): void } | null = null;
+let liveWorkbench: { open(): void; dispose(): void; apply(plan: string | null, revision: number, layoutSignature?: string): boolean | Promise<boolean> } | null = null;
 async function startLiveWorkbench(): Promise<void> {
   if (isAutomatedShot) return;
   const root = path.join(appPaths.runtimeRoot, 'vendor', 'wsyx');
@@ -1188,6 +1190,11 @@ app.whenReady().then(async () => {
       }
     } else syncWsyxTeammateView();
     return readWsyxTactics();
+  });
+  ipcMain.handle('wsyx:tactics:apply', (_e, plan: unknown, revision: unknown, layoutSignature: unknown) => {
+    if (!Number.isInteger(revision) || (plan !== null && !['guard','stack','balance','alternative'].includes(String(plan)))) return false;
+    if(plan!==null&&(typeof layoutSignature!=='string'||layoutSignature.length>8000))return false;
+    return liveWorkbench?.apply(plan===null?null:String(plan),revision as number,typeof layoutSignature==='string'?layoutSignature:undefined) ?? false;
   });
   ipcMain.handle('wsyx:tactics:run', (_e, input?: unknown) => requestWsyxTacticsRun(input));
   ipcMain.handle('overlay:enemy-intel', async (event, id: unknown, round: unknown) => {
