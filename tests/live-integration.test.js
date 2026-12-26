@@ -259,6 +259,21 @@ test('prep-start random equipment pools skip unknown grants instead of aborting 
   assert.deepEqual(ledger.gains,{});
 });
 
+test('round-start projector can promote its holder without shared pool.take/give',{skip:!root,timeout:30000},async t=>{
+  const rt=await loadRuntime(layout(root),'V3_1_1');
+  t.after(()=>rt.close());
+  const {gd}=rt.spec.getGameData(rt.ctx,'mode_multi_abyss');
+  // 博士投影：装备后下个回合开始时销毁并使持有者晋升精锐。晋升会调用
+  // shared pool.take()；快照没有公共库存，应返回 0 而不是缺少方法中断。
+  const board=[{uid:1,chessId:'chess_char_1_09_a',x:4,y:4,dir:1,items:['chess_item_5_04_e_a']}];
+  const snap={round:11,seat:2,modeId:'mode_multi_abyss',shopLevel:6,board,bench:[],bonds:[]};
+  const result={unitsEnd:board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),
+    layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+  const ledger=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result,1);
+  assert.equal(typeof ledger.gains,'object');
+  assert.equal(ledger.skippedEquipRoll,undefined);
+});
+
 test('Carda facing left does not shoot a slug she blocks behind her',{skip:!root,timeout:30000},async()=>{
   const snap=JSON.parse(readFileSync(new URL('./fixtures/cardara-facing-left-r1.json',import.meta.url),'utf8'));
   const rt=await loadRuntime(layout(root),snap.gameVersion);

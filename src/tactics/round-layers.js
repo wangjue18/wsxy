@@ -54,7 +54,14 @@ function makeFakeMatch(gd, snapshot, seed, rngMeta) {
     deployMapFor: () => ({}), deployFieldOf: () => 'normal',
     // Shared stock and future draws are not available in a prep snapshot.
     // Let the real handler see no draw and report the unmodelled follow-up.
-    pool: { has: () => false, left: () => 0, roll() { m.skippedChessRoll = true; return null; } },
+    pool: {
+      has: () => false, cap: () => 0, left: () => 0,
+      // Shared stock is unknown in a prep snapshot. Report "not in the shared pool"
+      // consistently with has()/left(): no copies are consumed or returned here, while
+      // deterministic content such as 博士投影's promotion may still finish its hooks.
+      take: () => 0, give: () => 0,
+      roll() { m.skippedChessRoll = true; return null; },
+    },
     // Band/operator grants (e.g. band_jesica giving 寻呼模块 at round 4) call the
     // ordinary acquireItem path. It reads the real item pool API even when the
     // grant passes requirePool:false. Layer replay is not a shop simulation:
