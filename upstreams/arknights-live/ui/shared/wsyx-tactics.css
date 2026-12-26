@@ -553,7 +553,7 @@
   font-size: 12px;
 }
 
-/* WYX 整局出怪 / 针对性建议：备战卡底部也展示；战斗阶段由敌情卡承载。 */
+/* WSYX 商店与整局出怪，战斗阶段由敌情卡承载后续波次。 */
 .wsyx-intel {
   display: flex;
   flex-direction: column;
@@ -621,59 +621,6 @@
   font-style: normal;
   margin-left: 1px;
 }
-.wsyx-tip {
-  margin-top: 4px;
-  padding: 4px 6px;
-  border-left: 2px solid rgba(56, 189, 248, 0.65);
-  border-radius: 0 4px 4px 0;
-  background: rgba(56, 189, 248, 0.08);
-}
-.wsyx-tip-head {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  color: #e0f2fe;
-  font-size: 11px;
-  line-height: 1.4;
-}
-.wsyx-tip-head strong {
-  font-weight: 800;
-}
-.wsyx-tip-rounds {
-  flex-shrink: 0;
-  color: #7dd3fc;
-  font-size: 10px;
-}
-.wsyx-tip-advice {
-  margin-top: 2px;
-  color: #dbeafe;
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.wsyx-tip-warn {
-  margin-top: 3px;
-  color: #fda4af;
-  font-size: 10.5px;
-  line-height: 1.5;
-}
-.wsyx-tip-note {
-  margin-top: 3px;
-  color: #cbd5e1;
-  font-size: 10.5px;
-  line-height: 1.5;
-}
-.wsyx-tip-note > b {
-  color: #93c5fd;
-  font-weight: 700;
-}
-.wsyx-tip-choices {
-  margin-top: 2px;
-  color: #fcd34d;
-  font-size: 10.5px;
-  line-height: 1.5;
-}
 .wsyx-intel-more {
   appearance: none;
   margin-top: 4px;
@@ -694,19 +641,11 @@
 .wsyx-card .wsyx-intel-head {
   font-size: 10px;
 }
-.wsyx-card .wsyx-tip-head,
-.wsyx-card .wsyx-tip-advice {
-  font-size: 10.5px;
-}
 .wsyx-detail .wsyx-intel {
   margin-top: 8px;
   padding-top: 7px;
 }
 .wsyx-detail .wsyx-intel-head {
-  font-size: 12px;
-}
-.wsyx-detail .wsyx-tip-head,
-.wsyx-detail .wsyx-tip-advice {
   font-size: 12px;
 }
 
