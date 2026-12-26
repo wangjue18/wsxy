@@ -63,6 +63,16 @@ function makeFakeMatch(gd, snapshot, seed, rngMeta) {
       cap: () => null, need: () => 1, held: () => 0, rawLeft: () => Infinity,
       left: () => Infinity, canGain: () => true, owe: () => 0, repay: () => 0, pick: () => null,
     },
+    // Random choice pools are unknown without the live shared stock. Match the
+    // existing pool.roll fallback: return no item and let the caller report an
+    // unmodelled random follow-up instead of throwing from an incomplete match.
+    rollPool(poolId) {
+      const pool = gd.raw?.choices?.pools?.[poolId] || gd.choices?.pools?.[poolId];
+      if (pool?.kind === 'chess') m.skippedChessRoll = true;
+      else if (pool?.kind === 'equip') m.skippedEquipRoll = true;
+      return null;
+    },
+    rollItemId() { m.skippedEquipRoll = true; return null; },
     rules: undefined,
     dispatcher: { dispatch() {} },
   };
@@ -233,7 +243,9 @@ export function createRoundLayerEvaluator(support, gd, snapshot, ds) {
       const accounted = Object.values(byStage).reduce((n, row) => n + (row[bond] || 0), 0);
       if (amount > accounted) add(byStage, 'other', bond, amount - accounted);
     }
-    return { gains, byUnit, byStage, ...(m.skippedChessRoll ? {skippedChessRoll:true} : {}) };
+    return { gains, byUnit, byStage,
+      ...(m.skippedChessRoll ? {skippedChessRoll:true} : {}),
+      ...(m.skippedEquipRoll ? {skippedEquipRoll:true} : {}) };
   };
 }
 

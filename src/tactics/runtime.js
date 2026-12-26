@@ -200,6 +200,10 @@ function battleEvaluator(runtime,snapshot,original,base,roster,assumptions) {
           const note='部分方案会随机获得干员，库存未知，未计入新干员可能触发的额外叠层';
           if (!assumptions.includes(note)) assumptions.push(note);
         }
+        if (round.skippedEquipRoll && assumptions) {
+          const note='部分方案会随机获得装备，结果未知，未计入随机装备可能触发的额外叠层';
+          if (!assumptions.includes(note)) assumptions.push(note);
+        }
         const leaked=p.leaked.filter(l=>l && l.counted !== false);
         const leakedEnemies={};
         for (const row of leaked) {

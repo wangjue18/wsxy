@@ -242,6 +242,23 @@ test('Live counts operators gained without a purchase in roundStats for wind tra
   assert.equal(observed,true,'非购买的干员获得（如寻呼模块）也必须计入本回合 gainedChess');
 });
 
+test('prep-start random equipment pools skip unknown grants instead of aborting layer replay',{skip:!root,timeout:30000},async t=>{
+  const rt=await loadRuntime(layout(root),'V3_1_1');
+  t.after(()=>rt.close());
+  const {gd}=rt.spec.getGameData(rt.ctx,'mode_multi_abyss');
+  // 异客的 SERVER_POOL_EQUIP.onPrepStart rolls an equip pool. Its live stock
+  // is absent from a prep snapshot, so the shadow evaluator must record an
+  // unmodelled random gift rather than failing the whole placement search.
+  const board=[{uid:1,chessId:'chess_char_4_24_a',x:4,y:4,dir:1,items:[]}];
+  const snap={round:5,seat:2,modeId:'mode_multi_abyss',shopLevel:6,board,bench:[],bonds:[]};
+  const result={unitsEnd:board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),
+    layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+  const ledger=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result,102);
+  assert.equal(ledger.skippedEquipRoll,true);
+  assert.equal(ledger.skippedChessRoll,undefined);
+  assert.deepEqual(ledger.gains,{});
+});
+
 test('Carda facing left does not shoot a slug she blocks behind her',{skip:!root,timeout:30000},async()=>{
   const snap=JSON.parse(readFileSync(new URL('./fixtures/cardara-facing-left-r1.json',import.meta.url),'utf8'));
   const rt=await loadRuntime(layout(root),snap.gameVersion);
