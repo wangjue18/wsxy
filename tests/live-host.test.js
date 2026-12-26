@@ -43,6 +43,15 @@ test('Live owns its workbench, follows without a window and validates IPC sender
   const state=await invoke('state');assert.equal(state.nativeLive,true);assert.equal(state.groups.old.label,'old');assert.equal(state.plugins.length,3);
   assert.deepEqual(win.events,[]);
   await invoke('ready');assert.equal(win.events[0].type,'opening');
+  host.session.publish({type:'view',revision:1,round:3,seat:1,gameVersion:'V3_1_1',profile:'normal',
+    ctx:{bondNames:{}},board:[],locked:[],targetBonds:[]});
+  await writeFile(join(root,'overlay-tactics-run.json'),JSON.stringify({
+    schema:'wsyx.overlay-tactics-run/1',id:101,bonds:['yanShip']}));
+  const deadline=Date.now()+900;
+  while(!host.session.last&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(host.session.last?.type,'run');
+  assert.deepEqual(host.session.last.data.bonds,['yanShip']);
+  assert.equal(host.session.last.data.profile,'normal');
   await invoke('tactics','close');assert.equal(host.session.child,null,'explicit stop pauses the worker');
   await invoke('tactics','follow');assert.equal(host.session.opens.length,2);
   win.destroy();assert.equal(host.session.opens.length,2);

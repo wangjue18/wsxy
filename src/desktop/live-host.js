@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url';
 import {dirname,join,extname,basename} from 'node:path';
 import {stat,readFile} from 'node:fs/promises';
-import {readFileSync,writeFileSync,renameSync,mkdirSync,unlinkSync,existsSync,copyFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,mkdirSync,unlinkSync,existsSync,copyFileSync,watch} from 'node:fs';
 import {homedir} from 'node:os';
 import {Session} from './session.js';
 import {registry} from '../plugins/index.js';
@@ -88,19 +88,36 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Live 单局回放',extensions:['jsonl']}]});
     if(!chosen.canceled){paused=false;await session.open(location,chosen.filePaths[0],false);modeFollow=false;}
   });
-  const timer=setInterval(()=>{
-    if(!overlay?.follow||!Number.isInteger(overlay.revision))return;
-    try{
-      const req=JSON.parse(readFileSync(requestFile,'utf8'));
-      if(req.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=requestId)return;
-      requestId=req.id;
-      session.command('run',{revision:overlay.revision,profile:overlay.profile||DEFAULT_PROFILE,
-        locked:overlay.locked||[],bonds:Array.isArray(req.bonds)?req.bonds:overlay.targetBonds||[]});
-    }catch{/* an incomplete request will be read again */}
-  },350);
-  timer.unref?.();
   try{const old=JSON.parse(readFileSync(requestFile,'utf8'));requestId=old.id||0;}catch{}
   await follow();
+  function checkRequest(){
+    if(disposed||!overlay?.follow||!Number.isInteger(overlay.revision))return;
+    let req;
+    try{req=JSON.parse(readFileSync(requestFile,'utf8'));}catch{return;}
+    if(req.schema!==OVERLAY_RUN_SCHEMA||!Number.isFinite(req.id)||req.id<=requestId)return;
+    requestId=req.id;
+    try{
+      session.command('run',{revision:overlay.revision,profile:overlay.profile||DEFAULT_PROFILE,
+        locked:overlay.locked||[],bonds:Array.isArray(req.bonds)?req.bonds:overlay.targetBonds||[]});
+    }catch{/* keep the consumed request; the worker reports its own failure */}
+  }
+  let queued=false, watcher=null;
+  function requestChanged(){
+    if(queued||disposed)return;
+    queued=true;
+    setImmediate(()=>{queued=false;checkRequest();});
+  }
+  try{
+    watcher=watch(stateDirectory,(_event,filename)=>{
+      if(filename && filename.toString()!==basename(requestFile))return;
+      requestChanged();
+    });
+    watcher.on('error',()=>{});
+  }catch{/* fall back to the low-frequency check */ }
+  // Watching the request file makes an overlay click reach the worker immediately.
+  // The slow timer only repairs a missed filesystem event or a partial write.
+  const timer=setInterval(checkRequest,1000);
+  timer.unref?.();
   return {
     open() {
       if(disposed)return;
@@ -115,7 +132,7 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     },
     dispose() {
       if(disposed)return;
-      disposed=true;clearInterval(timer);session.close();
+      disposed=true;clearInterval(timer);watcher?.close();watcher=null;session.close();
       for(const channel of channels)ipcMain.removeHandler(channel);
       win?.destroy();win=null;
       writeOverlay({type:'opening',follow:false});
