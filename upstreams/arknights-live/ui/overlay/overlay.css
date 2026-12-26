@@ -2227,3 +2227,99 @@ body,
   border-color: rgba(52, 211, 153, 0.85);
   color: #a7f3d0;
 }
+
+/* 缩小后的外层仍占原始布局尺寸，空白区不能截走下方敌情卡的光标。 */
+.ov-widget:not(.ov-hidden) { pointer-events: none; }
+.ov-widget:not(.ov-hidden) > .ov-scale-box { pointer-events: auto; }
+
+/* Enemy profiles stay out of both the game hit-test and the enemy list layout. */
+.ov-enemy-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+.ov-icon-pill .mono {
+  margin: 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ov-plan-strip:has(> :nth-child(5)) .ov-plan-pill {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.ov-plan-strip:has(> :nth-child(5)) .ov-plan-icon {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.ov-enemy-profile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 370px;
+  transform-origin: top left;
+  z-index: 35;
+  pointer-events: none;
+  color: #f1f5f9;
+  padding: 12px 14px 10px;
+  border-radius: 9px;
+  background: rgba(10, 17, 28, 0.96);
+  border: 1px solid rgba(125, 211, 252, 0.43);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.46);
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+.ov-enemy-profile header,
+.ov-profile-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.ov-enemy-profile header strong { font-size: 16px; }
+.ov-enemy-profile header b {
+  color: #7dd3fc;
+  font-size: 14px;
+}
+.ov-profile-tags {
+  color: #d4dfec;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.ov-profile-tags b { color: #67e8f9; }
+.ov-enemy-profile dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 9px 0;
+}
+.ov-enemy-profile dl div { background: rgba(148, 183, 225, 0.12); padding: 5px 8px; }
+.ov-enemy-profile dt { font-size: 12px; color: #bfcfe2; }
+.ov-enemy-profile dd { margin: 1px 0 0; font-weight: 700; font-size: 14px; color: white; }
+.ov-enemy-profile h4 { color: #fcd34d; margin: 7px 0 3px; font-size: 13px; }
+.ov-enemy-profile p {
+  position: relative;
+  padding-left: 12px;
+  margin: 4px 0;
+  line-height: 1.52;
+}
+.ov-enemy-profile p::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 1px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #7dd3fc;
+}
+.ov-profile-immune { color: #c7d2fe; }
+.ov-enemy-profile footer {
+  margin-top: 9px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 183, 225, 0.2);
+  font-size: 11px;
+  color: #b3c3d7;
+}

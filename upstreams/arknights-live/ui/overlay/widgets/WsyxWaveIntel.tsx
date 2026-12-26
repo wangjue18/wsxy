@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { enemyData } from '@shared/enemy-intel';
 import type { ViewState } from '@shared/types';
 import type { WsyxTacticsState, WsyxTacticsTip, WsyxTacticsWave } from '@shared/wsyx-tactics';
 
@@ -10,20 +11,29 @@ function shopKind(kind: string): string {
   return kind === 'char' ? '干员' : kind === 'item' || kind === 'equipment' ? '装备' : '';
 }
 
-function WaveRows({ waves }: { waves: WsyxTacticsWave[] }) {
+function WaveRows({ waves, state }: { waves: WsyxTacticsWave[]; state: ViewState }) {
   return (
     <div class="wsyx-wave-rows">
-      {waves.map((w) => (
-        <div key={w.round} class="wsyx-wave-row" title={`R${w.round} ${[w.boss, w.label].filter(Boolean).join(' · ')}`}>
-          <b class="mono">R{w.round}</b>
-          <div>
-            {(w.label || w.boss) && <span class="wsyx-wave-label">{w.label || w.boss}</span>}
-            {w.enemies.map((e) => (
-              <span key={e.name} class="wsyx-wave-enemy">{e.name}<em class="mono">×{e.count}</em></span>
-            ))}
+      {waves.map((w) => {
+        const plan = state.wavePlan?.find(p => p.round === w.round);
+        const target = (enemyId: string | undefined, name: string) => enemyId
+          ? enemyData({ enemyId, name, round: w.round, route: false, isBounty: false }) : {};
+        return (
+          <div key={w.round} class="wsyx-wave-row">
+            <b class="mono">R{w.round}</b>
+            <div>
+              {w.boss && <span class="wsyx-wave-label" {...target(plan?.boss?.enemyId, w.boss)}>{w.boss}</span>}
+              {w.label && w.label !== w.boss && <span class="wsyx-wave-label">{w.label}</span>}
+              {w.enemies.map((e, i) => {
+                const match = plan?.enemies[i];
+                return <span key={i} class="wsyx-wave-enemy" {...target(match?.name === e.name ? match.id : undefined, e.name)}>
+                  {e.name}<em class="mono">×{e.count}</em>
+                </span>;
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -110,7 +120,7 @@ export function WsyxWaveIntel({ state, tactics, combat = false }: {
             <strong>后续出怪</strong>
             <span>{futureWaves.length} 波待战</span>
           </div>
-          <WaveRows waves={shownWaves} />
+          <WaveRows waves={shownWaves} state={state} />
           {futureWaves.length > 3 && (
             <button
               type="button"

@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('overlayApi', {
   openModal: (tab: string | null) => ipcRenderer.invoke('overlay:modal:open', tab),
   openStudio: () => ipcRenderer.invoke('overlay:open-studio'),
   addMark: (note?: string) => ipcRenderer.invoke('mark:add', note),
+  enemyIntel: (id: string, round: number) => ipcRenderer.invoke('overlay:enemy-intel', id, round),
   routeData: () => ipcRenderer.invoke('maps:routes'),
   terrainMap: (levelId: string, stage: string) => ipcRenderer.invoke('maps:get', levelId, stage),
   simRun: (req?: unknown) => ipcRenderer.invoke('sim:run', req),

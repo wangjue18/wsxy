@@ -23,6 +23,7 @@ LIVE_REQUIRED = (
     'resources/app/dist/main/main.js',
     'resources/app/data/versions.json',
     'resources/scripts/sim-spec-builder.mjs',
+    'resources/scripts/enemy-intel.cjs',
     'resources/scripts/validate-boss-sim.mjs',
     'resources/scripts/sim-record-sources.mjs',
     'resources/dist/engine/record.js',

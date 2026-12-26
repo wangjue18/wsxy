@@ -939,6 +939,11 @@ export class LiveEngine {
     return [JSON.stringify(header),...this.damageTracker.events.map(e=>JSON.stringify({type:'damage',...e}))].join('\n')+'\n';
   }
 
+  /** 供敌情预览读取当前回合 302 词缀，无需构造干员推演快照。 */
+  get currentEnemyEffects(): ReadonlyArray<{ id: string; count: number }> {
+    return this.roundEnemyEffects.get(this.state.round) ?? [];
+  }
+
   get current(): ViewState {
     return this.state;
   }

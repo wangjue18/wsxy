@@ -159,6 +159,7 @@ export interface OverlayBridgeApi {
   openStudio: () => Promise<void>;
   openModal?: (tab: 'sim' | 'team' | 'attr' | null) => Promise<void>;
   addMark: (note?: string) => Promise<unknown>;
+  enemyIntel: (id: string, round: number) => Promise<import('./enemy-intel').EnemyIntel | null>;
   routeData: () => Promise<unknown>;
   terrainMap: (levelId: string, stage: string) => Promise<unknown>;
   simRun: (req?: { seat?: number; targetRound?: number; seeds?: number; force?: boolean }) => Promise<SimViewState>;

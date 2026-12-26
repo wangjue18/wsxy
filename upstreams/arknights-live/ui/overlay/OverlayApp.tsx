@@ -31,7 +31,9 @@ import type {
   WsyxTacticsState,
 } from '@shared/types';
 import { BoardProjectionLayer } from './widgets/BoardProjectionLayer';
-import { EnemyWidget, type HoveredEnemyTarget } from './widgets/EnemyWidget';
+import { readEnemyTarget, type HoveredEnemyTarget } from '@shared/enemy-intel';
+import { EnemyDetails } from './widgets/EnemyDetails';
+import { EnemyWidget } from './widgets/EnemyWidget';
 import { WsyxTacticsWidget } from './widgets/WsyxTacticsWidget';
 import { BossPredictWidget } from './widgets/BossPredictWidget';
 import { BossDamageBarWidget } from './widgets/BossDamageBarWidget';
@@ -86,6 +88,7 @@ export function OverlayApp() {
   const [status, setStatus] = useState<OverlayRuntimeStatus>(DEFAULT_STATUS);
   const [routeData, setRouteData] = useState<unknown>(null);
   const [terrainCells, setTerrainCells] = useState<TerrainCellLike[] | null>(null);
+  const enemyWidgetRef = useRef<HTMLDivElement>(null);
   const [hoveredEnemy, setHoveredEnemy] = useState<HoveredEnemyTarget | null>(null);
   const [hoveredDmgSegId, setHoveredDmgSegId] = useState<string | null>(null);
   const [r14RecapMode, setR14RecapMode] = useState<'auto' | 'manual' | 'dismissed'>('auto');
@@ -284,19 +287,11 @@ export function OverlayApp() {
       setHoveredDmgSegId((prev) => (prev === nextSegId ? prev : nextSegId));
 
       const el = hit?.closest('[data-enemy-id]') as HTMLElement | null;
-      if (!el) {
-        setHoveredEnemy((prev) => (prev ? null : prev));
-        return;
-      }
-      const enemyId = el.dataset.enemyId || '';
-      const name = el.dataset.enemyName || enemyId;
-      const isBounty = el.dataset.enemyBounty === '1';
-      const rNum = Number(el.dataset.enemyRound || 0);
-      const round = Number.isFinite(rNum) && rNum > 0 ? rNum : undefined;
-      setHoveredEnemy((prev) =>
-        prev && prev.enemyId === enemyId && Boolean(prev.isBounty) === isBounty && prev.round === round
-          ? prev
-          : { enemyId, name, isBounty, round },
+      const target = el ? readEnemyTarget(el.dataset) : null;
+      setHoveredEnemy(prev =>
+        prev && target && prev.enemyId === target.enemyId && prev.name === target.name &&
+        prev.round === target.round && prev.isBounty === target.isBounty && prev.route === target.route
+          ? prev : target,
       );
     };
 
@@ -480,7 +475,7 @@ export function OverlayApp() {
     [prefs, boardShifted],
   );
   const solvedRoutes = useMemo(() => {
-    if (!hoveredEnemy || !state || !routeData) return [];
+    if (!hoveredEnemy?.route || !state || hoveredEnemy.round !== state.round || !routeData) return [];
     return solveRoutesForEnemy(routeData, state, hoveredEnemy, terrainCells);
   }, [hoveredEnemy, state, routeData, terrainCells]);
 
@@ -867,6 +862,7 @@ export function OverlayApp() {
           </div>
 
           <div
+            ref={enemyWidgetRef}
             class={wrapClass('enemy', undefined, layout.enemy.variant === 'decision' ? 'ov-widget-decision' : undefined)}
             style={anchorToPositionStyle(enemyAnchor)}
             onMouseDown={startDragWidget('enemy')}
@@ -890,6 +886,16 @@ export function OverlayApp() {
               layout.enemy.variant === 'decision',
             )}
           </div>
+
+          {hoveredEnemy && api?.enemyIntel && layout.enemy.visible && !status.widgetsHidden && !status.calibrating && (
+            <EnemyDetails
+              key={[state.gameVersion, state.modeId, state.round, phase, hoveredEnemy.round, hoveredEnemy.enemyId, state.boss?.maxHp].join('/')}
+              target={hoveredEnemy}
+              anchor={enemyWidgetRef}
+              scale={autoScale * layout.enemy.scale}
+              lookup={api.enemyIntel}
+            />
+          )}
 
           <div
             class={wrapClass('boss_predict', showR14RecapInPrep ? false : undefined)}

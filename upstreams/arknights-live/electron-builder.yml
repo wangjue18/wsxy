@@ -40,6 +40,8 @@ extraResources:
     to: bin/ak-updater.exe
   - from: scripts/sim-worker-host.mjs
     to: scripts/sim-worker-host.mjs
+  - from: scripts/enemy-intel.cjs
+    to: scripts/enemy-intel.cjs
   - from: scripts/sim-spec-builder.mjs
     to: scripts/sim-spec-builder.mjs
   # WSYX embedded integration: the offline boss review script resolves dist/, data/,

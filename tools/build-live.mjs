@@ -110,6 +110,7 @@ const required = [
   join('resources', 'app', 'dist', 'engine', 'engine.js'),
   join('resources', 'app', 'data', 'versions.json'),
   join('resources', 'scripts', 'sim-spec-builder.mjs'),
+  join('resources', 'scripts', 'enemy-intel.cjs'),
   join('resources', 'scripts', 'validate-boss-sim.mjs'),
   join('resources', 'scripts', 'sim-record-sources.mjs'),
   join('resources', 'dist', 'engine', 'record.js'),

@@ -1210,6 +1210,15 @@ app.whenReady().then(() => {
     return readWsyxTactics();
   });
   ipcMain.handle('wsyx:tactics:run', () => requestWsyxTacticsRun());
+  ipcMain.handle('overlay:enemy-intel', async (event, id: unknown, round: unknown) => {
+    try {
+      const { enemyIntel } = require(path.join(appPaths.scriptsDir, 'enemy-intel.cjs'));
+      return await enemyIntel(pipelineFor(event).engine, id, round);
+    } catch (error) {
+      appLogger.warn('overlay', 'enemy intel unavailable', { error: String(error) });
+      return null;
+    }
+  });
   ipcMain.handle('overlay:ready', () => overlayController?.overlayRendererReady());
   ipcMain.handle('rail:ready', () => overlayController?.railRendererReady());
   ipcMain.handle('overlay:status:get', () => overlayController?.getStatus() ?? null);

@@ -10,13 +10,7 @@ import {
   toggleEnemyExpandState,
 } from '@shared/enemy-expand';
 import { WsyxWaveIntel } from './WsyxWaveIntel';
-
-export interface HoveredEnemyTarget {
-  enemyId: string;
-  name: string;
-  isBounty?: boolean;
-  round?: number;
-}
+import { enemyData, type HoveredEnemyTarget } from '@shared/enemy-intel';
 
 interface Props {
   spec: WidgetLayoutSpec;
@@ -179,16 +173,49 @@ export function EnemyWidget({
     );
   };
 
+  const rowProps = (enemyId: string, name: string, isBounty: boolean, round = state.round) => {
+    const route = spec.variant === 'prep' && round === state.round;
+    const target = { enemyId, name, isBounty, round, route };
+    return {
+      ...enemyData(target),
+      onMouseEnter: () => onHoverEnemy(target),
+      onMouseLeave: () => onHoverEnemy(null),
+    };
+  };
+
   const renderBossHeader = () => {
     if (!bossList.length) return null;
     return (
       <div class="ov-boss-strip">
         {bossList.map((b) => (
-          <div key={`${b.hidden ? 'h' : 'n'}-${b.id}`} class={`ov-boss-chip ${b.hidden ? 'is-hidden' : ''}`} title={`${b.hidden ? 'R15 隐秘首领' : 'R14 常规首领'} · ${b.name}`}>
+          <div key={`${b.hidden ? 'h' : 'n'}-${b.id}`} class={`ov-boss-chip ${b.hidden ? 'is-hidden' : ''}`} {...rowProps(b.enemyId, b.name, false, b.hidden ? 15 : 14)}>
             {b.enemyId && renderIcon(b.enemyId, b.name, false, 'ov-boss-icon')}
             <span class="ov-boss-name">{b.name}</span>
           </div>
         ))}
+      </div>
+    );
+  };
+
+  const extraList = extras.filter(ex => !bounty || ex.id !== bounty.enemyId);
+  const renderCurrentStrip = () => {
+    const list = [
+      ...(bounty ? [{ id: bounty.enemyId, name: bounty.name, count: bounty.count, extra: true }] : []),
+      ...extraList.map(ex => ({ ...ex, extra: true })),
+      ...enemies.map(e => ({ ...e, extra: false })),
+    ];
+    if (!list.length) return null;
+    return (
+      <div class="ov-next-strip">
+        <span class="ov-next-lbl">悬停看属性</span>
+        <div class="ov-icon-strip">
+          {list.map(e => (
+            <div key={`${e.extra}-${e.id}`} class="ov-icon-pill" {...rowProps(e.id, e.name, e.extra)}>
+              {renderIcon(e.id, e.name, e.extra, 'ov-mini-icon', true)}
+              <span class="mono">×{e.count}</span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   };
@@ -247,6 +274,7 @@ export function EnemyWidget({
             </div>
           )
         )}
+        {renderCurrentStrip()}
         <WsyxWaveIntel state={state} tactics={tactics ?? null} combat />
       </div>
     );
@@ -258,26 +286,18 @@ export function EnemyWidget({
         {renderBossHeader()}
         <div class="ov-row">
           <span class="ov-title">R{state.round} 首领</span>
-          <span class="ov-badge ov-badge-cyan">{state.boss?.name || '待同步'}</span>
+          <span class="ov-badge ov-badge-cyan" {...(state.boss ? rowProps(state.boss.enemyId, state.boss.name, false) : {})}>{state.boss?.name || '待同步'}</span>
         </div>
         <div class="ov-muted" style={{ marginTop: '4px', fontSize: '12px' }}>
           {wave?.total ? `伴随波次：${wave.total} 只` : '等待开战同步血池与伴随波次'}
         </div>
+        {renderCurrentStrip()}
       </div>
     );
   }
 
-  const rowProps = (enemyId: string, name: string, isBounty: boolean, targetRound = state.round) => ({
-    'data-enemy-id': enemyId,
-    'data-enemy-name': name,
-    'data-enemy-bounty': isBounty ? '1' : '0',
-    'data-enemy-round': String(targetRound),
-    onMouseEnter: () => onHoverEnemy({ enemyId, name, isBounty, round: targetRound }),
-    onMouseLeave: () => onHoverEnemy(null),
-  });
-
   // 悬赏/装备/机变 3/6 选 1 决策期（底部居中，参考 arknights-wave-hud bounty_bottom 布局）：
-  // 不显示最终 Boss、不触发悬浮路线；两波悬赏时左右双列 + 虚线分隔，单波时紧凑居中横排卡片。
+  // 悬停只看属性，不触发路线；两波悬赏时左右双列 + 虚线分隔，单波时紧凑居中横排卡片。
   if (spec.variant === 'decision') {
     const dec = state.decision;
     const decTitle =
@@ -315,14 +335,14 @@ export function EnemyWidget({
         </div>
         <div class="ov-bh-wrap">
           {includeBounty && bounty && (
-            <div class="ov-bh-row is-bounty">
+            <div class="ov-bh-row is-bounty" {...rowProps(bounty.enemyId, bounty.name, true)}>
               {renderIcon(bounty.enemyId, bounty.name, true, 'ov-bh-ico')}
               <span class="ov-bh-name" style={{ color: '#fde68a' }}>{bounty.name}</span>
               <b class="ov-bh-cnt many mono">+{bounty.count}</b>
             </div>
           )}
           {items.map((e) => (
-            <div key={e.id} class="ov-bh-row">
+            <div key={e.id} class="ov-bh-row" {...rowProps(e.id, e.name, false, state.round + (includeBounty ? 0 : 1))}>
               {renderIcon(e.id, e.name, false, 'ov-bh-ico')}
               <span class="ov-bh-name">{e.name}</span>
               <b class={`ov-bh-cnt mono ${e.count >= 10 ? 'many' : ''}`}>×{e.count}</b>
@@ -372,7 +392,7 @@ export function EnemyWidget({
           {expanded ? `剩余敌情 · ${remainingPlan.length}波` : `R${state.round} 敌情${wave ? ` · ${wave.total}只` : ''}`}
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-          {!expanded && <span style={{ color: '#7dd3fc', fontSize: '11px', fontWeight: 600 }}>悬停看路线</span>}
+          <span class="ov-enemy-hint">{expanded ? '悬停头像看属性 · 本波可看路线' : '悬停看属性和路线'}</span>
           {remainingPlan.length > 0 && (
             <button
               class="ov-btn ov-btn-direct"
@@ -411,7 +431,7 @@ export function EnemyWidget({
                 <div class="ov-plan-strip">
                   {isCur && bounty && (
                     <div
-                      class={`ov-plan-pill is-bounty-pill ${hovered?.enemyId === bounty.enemyId ? 'is-hover' : ''}`}
+                      class={`ov-plan-pill is-bounty-pill ${hovered?.isBounty && hovered.enemyId === bounty.enemyId ? 'is-hover' : ''}`}
                       title={`R${w.round} 悬赏 · ${bounty.name} +${bounty.count}`}
                       {...rowProps(bounty.enemyId, bounty.name, true, w.round)}
                     >
@@ -419,12 +439,17 @@ export function EnemyWidget({
                       <span class="ov-plan-cnt mono">+{bounty.count}</span>
                     </div>
                   )}
+                  {isCur && extraList.map(ex => (
+                    <div key={`ex-${ex.id}`} class="ov-plan-pill is-bounty-pill" {...rowProps(ex.id, ex.name, true)}>
+                      {renderIcon(ex.id, ex.name, true, 'ov-plan-icon', true)}
+                      <span class="ov-plan-cnt mono">+{ex.count}</span>
+                    </div>
+                  ))}
                   {w.enemies.map((e) => (
                     <div
                       key={`${w.round}-${e.id}`}
-                      class={`ov-plan-pill ${isCur && hovered?.enemyId === e.id && (hovered?.round ?? state.round) === w.round ? 'is-hover' : ''}`}
-                      title={`R${w.round} ${e.name} ×${e.count}`}
-                      {...(isCur ? rowProps(e.id, e.name, false, w.round) : {})}
+                      class={`ov-plan-pill ${hovered?.enemyId === e.id && hovered.round === w.round ? 'is-hover' : ''}`}
+                      {...rowProps(e.id, e.name, false, w.round)}
                     >
                       {renderIcon(e.id, e.name, false, 'ov-plan-icon', true)}
                       <span class="ov-plan-cnt mono">{e.count}</span>
@@ -441,7 +466,7 @@ export function EnemyWidget({
           <div class="ov-enemy-list">
             {bounty && (
               <div
-                class={`ov-enemy-item is-bounty ${hovered?.enemyId === bounty.enemyId ? 'is-hover' : ''}`}
+                class={`ov-enemy-item is-bounty ${hovered?.isBounty && hovered.enemyId === bounty.enemyId ? 'is-hover' : ''}`}
                 {...rowProps(bounty.enemyId, bounty.name, true, state.round)}
               >
                 <span class="ov-enemy-left">
@@ -451,12 +476,10 @@ export function EnemyWidget({
                 <span class="mono ov-enemy-count" style={{ color: '#fde68a' }}>+{bounty.count}</span>
               </div>
             )}
-            {extras
-              .filter((ex) => !bounty || ex.id !== bounty.enemyId)
-              .map((ex) => (
+            {extraList.map((ex) => (
                 <div
                   key={`ex-${ex.id}`}
-                  class={`ov-enemy-item is-bounty ${hovered?.enemyId === ex.id ? 'is-hover' : ''}`}
+                  class={`ov-enemy-item is-bounty ${hovered?.isBounty && hovered.enemyId === ex.id ? 'is-hover' : ''}`}
                   {...rowProps(ex.id, ex.name, true, state.round)}
                 >
                   <span class="ov-enemy-left">
@@ -466,10 +489,10 @@ export function EnemyWidget({
                   <span class="mono ov-enemy-count">+{ex.count}</span>
                 </div>
               ))}
-            {enemies.slice(0, 6).map((e) => (
+            {enemies.map((e) => (
               <div
                 key={e.id}
-                class={`ov-enemy-item ${hovered?.enemyId === e.id && (hovered?.round ?? state.round) === state.round ? 'is-hover' : ''}`}
+                class={`ov-enemy-item ${hovered?.enemyId === e.id && !hovered.isBounty && hovered.round === state.round ? 'is-hover' : ''}`}
                 {...rowProps(e.id, e.name, false, state.round)}
               >
                 <span class="ov-enemy-left">
@@ -491,9 +514,10 @@ export function EnemyWidget({
                   <div
                     key={`next-${e.id}`}
                     class="ov-icon-pill"
-                    title={`R${nextWave.round} ${e.name} ×${e.count}`}
+                    {...rowProps(e.id, e.name, false, nextWave.round)}
                   >
                     {renderIcon(e.id, e.name, false, 'ov-mini-icon', true)}
+                    <span class="mono">×{e.count}</span>
                   </div>
                 ))}
               </div>
