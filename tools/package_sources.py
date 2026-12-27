@@ -130,7 +130,7 @@ def main() -> None:
             'Expected commands from the repo root: npm install; (cd upstreams/arknights-live && npm ci); npm run build:live; python tools/package_windows.py.',
             'The packaged executable is built from upstreams/arknights-live; src/ is embedded into resources/vendor/wsxy by build-live.mjs. The old StrongholdAssistant application is not part of this release and is not required to build or run it.',
         ],
-        'distribution_requirement': 'Ship this source archive together with the binary zip (same folder/download/group message). Do not offer the binary alone. The repository may be private: this archive is the operative Corresponding Source delivery to recipients.',
+        'distribution_requirement': 'The source repository https://github.com/wangjue18/wsxy is public; still ship this source archive together with the binary zip (same folder/share/group message) and keep it available at no extra charge. Do not offer the binary alone.',
         'win_divert_source_sha256': '65ec79c9e6afa99f648a3f4d1f6db794640b40d0b65bd438770ea503ee14ecb7',
     }
     readme = f"""wsxy Corresponding Source bundle
@@ -153,7 +153,9 @@ Read docs/GPL-COMPLIANCE.md for the full source-availability statement, componen
 provenance, local modifications and a distribution checklist.
 
 Reminder for the distributor: send this archive together with the binary zip.
-A private GitHub repository is not, by itself, access to the source for recipients.
+The source repository is public (https://github.com/wangjue18/wsxy), but for
+file-share distribution keep the binary and this source archive together in the
+same place so recipients receive the corresponding source directly.
 """
     with zipfile.ZipFile(tmp, 'a', zipfile.ZIP_DEFLATED) as z:
         z.writestr(prefix + '/SOURCE-README.txt', readme.encode('utf-8'))
