@@ -1,7 +1,7 @@
 # WinDivert 抓包后端（默认）
 
 2026-12-25 的接入：在内置 Arknights Live 的 `ak-cap.exe` 中新增
-`--backend windivert`。这是不依赖 Npcap、可随 WSYX 分发的被动抓包路径，现已设为默认抓包后端；设置中仍可切换到自动回退、Npcap 或 Windows 原生免驱动（ETW）。
+`--backend windivert`。这是不依赖 Npcap、可随 WSXY 分发的被动抓包路径，现已设为默认抓包后端；设置中仍可切换到自动回退、Npcap 或 Windows 原生免驱动（ETW）。
 
 ## 当前接入
 
@@ -10,7 +10,7 @@
   被动嗅探，不丢包、不改包、不注入。
 - 驱动与 DLL：`native/ak-cap/windivert/x64/` 下为官方 WinDivert 2.2.2
   原始发行文件；`scripts/build-capturer.js` 在编译或复用 `bin/ak-cap.exe` 时复制到 `bin/`。
-  `electron-builder.yml` 与 WSYX 打包脚本将其放入 `resources/bin/`，许可证放入
+  `electron-builder.yml` 与 WSXY 打包脚本将其放入 `resources/bin/`，许可证放入
   `resources/licenses/WinDivert-LICENSE.txt`。
 - Arknights Live 的「设置 → 抓包与监听 → 抓包方式」默认选中「WinDivert（默认）」。
   可选三种范围：`windivert:all`（默认）、`windivert:loopback`（仅本机回环）
@@ -43,7 +43,7 @@ IPv4/TCP，用户态只写入匹配 `--ports` 的包。
 
 在 `Arknights.exe` 已运行且进入真实对局后，把 WinDivert 抓包结果交给 LiveEngine，
 成功还原到 `phase=prep / round=2 / mySeat=1 / board=4 / shop=1`，`push` 无错误。
-这证明真实对局的上下行业务帧已经可用。当前尚未把该包接入 WSYX 的摆位计算链路并
+这证明真实对局的上下行业务帧已经可用。当前尚未把该包接入 WSXY 的摆位计算链路并
 对三目标摆位做一次实机点击验证。
 
 ## 已知边界
@@ -58,9 +58,9 @@ IPv4/TCP，用户态只写入匹配 `--ports` 的包。
 
 ## 根目录发行包与界面验证
 
-2026-12-26 用新版 Live 重新生成根目录 `dist/WSYX-v0.3.0-win-x64.zip` 及 SHA-256，并解压回
-`dist/WSYX-v0.3.0-win-x64/`。在该历史构建的 WSYX 界面中选择「抓包方式 = WinDivert」和
-「WinDivert · 全部流量」，Live 状态显示「对局中」并持续解码。WSYX 的「战术推演 → 跟随实时局面」
+2026-12-26 用新版 Live 重新生成根目录 `dist/WSXY-v0.3.0-win-x64.zip` 及 SHA-256，并解压回
+`dist/WSXY-v0.3.0-win-x64/`。在该历史构建的 WSXY 界面中选择「抓包方式 = WinDivert」和
+「WinDivert · 全部流量」，Live 状态显示「对局中」并持续解码。WSXY 的「战术推演 → 跟随实时局面」
 在新一局从开局完整捕获后，于第 9 回合休整期自动触发三目标摆位，结果显示
 `战场#01(规程) · 12 套摆位 × 2 次推演 · 22 名预计敌人 · 本次搜索范围内排名`。
-该次界面验证截图保存在工作区 `windivert-evidence/wsyx-live-round9-result.webp`。
+该次界面验证截图保存在工作区 `windivert-evidence/wsxy-live-round9-result.webp`。

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { embeddedLive, embeddedStronghold, embeddedUpstream, embeddedModules, resolveLiveLocation } from '../src/tactics/embedded.js';
 
 function temp(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'wsyx-embedded-'));
+  const dir = mkdtempSync(join(tmpdir(), 'wsxy-embedded-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -16,7 +16,7 @@ function touch(root, ...parts) {
   writeFileSync(file, 'stub');
 }
 
-test('packaged WSYX resolves the pinned built-in Live runtime and exposes its launch metadata', t => {
+test('packaged WSXY resolves the pinned built-in Live runtime and exposes its launch metadata', t => {
   const base = temp(t);
   const resources = join(base, 'resources');
   const root = join(resources, 'upstreams', 'arknights-live');
@@ -58,13 +58,13 @@ test('development source build prefers the vendored fork and can still target an
   assert.equal(live.location, root);
   assert.equal(live.appExe, join(root, 'release', 'win-unpacked', 'arknights-live.exe'));
   assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/old/live', env: {}, isPackaged: false }), root);
-  assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/old/live', env: { WSYX_LIVE_ROOT: 'D:/dev/live' }, isPackaged: false }), 'D:/dev/live');
+  assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/old/live', env: { WSXY_LIVE_ROOT: 'D:/dev/live' }, isPackaged: false }), 'D:/dev/live');
 });
 
 test('packaged builds only trust built-in Live and ignore user paths or environment overrides', () => {
   const live = { location: 'C:/bundled/arknights-live.exe' };
-  assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/user/live.exe', env: { WSYX_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), live.location);
-  assert.equal(resolveLiveLocation({ embedded: null, configured: 'C:/user/live.exe', env: { WSYX_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), null);
+  assert.equal(resolveLiveLocation({ embedded: live, configured: 'C:/user/live.exe', env: { WSXY_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), live.location);
+  assert.equal(resolveLiveLocation({ embedded: null, configured: 'C:/user/live.exe', env: { WSXY_LIVE_ROOT: 'D:/dev/live' }, isPackaged: true }), null);
   assert.equal(resolveLiveLocation({ embedded: null, configured: 'C:/user/live.exe', env: {}, isPackaged: false }), 'C:/user/live.exe');
 });
 
@@ -115,7 +115,7 @@ test('vendored Arknights Live fork has upstream online auto-update removed', () 
     'AK_UPDATE_LATEST_URL', 'AK_UPDATE_URL', 'ak-updater.exe']) {
     assert.equal(main.includes(token), false, 'main.ts still references ' + token);
   }
-  assert.ok(main.includes('WSYX_EXPORT_MODULE'), 'WSYX export hook must be kept');
+  assert.ok(main.includes('WSXY_EXPORT_MODULE'), 'WSXY export hook must be kept');
   assert.equal(read('src/main/preload.ts').includes('updater:'), false);
   for (const file of ['ui/studio/StudioApp.tsx', 'ui/studio/career/Career.tsx', 'ui/studio/career/Companion.tsx',
     'ui/studio/types.ts', 'ui/studio/studio.css']) {

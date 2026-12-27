@@ -13,7 +13,7 @@ export type { LiveBattleUnitStack } from '../../src/engine/attribution';
 export type { BanPagerComboView, BanPhoneComboView } from '../../src/engine/engine';
 import type { SimViewState } from '../../src/main/sim-service';
 import type { LiveStatus } from '../../src/live/session';
-import type { WsyxTacticsState } from './wsyx-tactics';
+import type { WsxyTacticsState } from './wsxy-tactics';
 import type {PanelSections} from '../../src/shared/overlay-panel';
 
 export type {
@@ -26,7 +26,7 @@ export type {
   LiveStatus,
   SimViewState,
   ViewState,
-  WsyxTacticsState,
+  WsxyTacticsState,
   WaveView,
 };
 
@@ -166,9 +166,9 @@ export interface OverlayBridgeApi {
   routeData: () => Promise<unknown>;
   terrainMap: (levelId: string, stage: string) => Promise<unknown>;
   simRun: (req?: { seat?: number; targetRound?: number; seeds?: number; force?: boolean }) => Promise<SimViewState>;
-  wsyxTactics: () => Promise<WsyxTacticsState | null>;
-  wsyxTacticsApply?: (plan: string | null, revision: number, layoutSignature?: string) => Promise<boolean>;
-  wsyxTacticsRun: (req?: { bonds?: string[] }) => Promise<boolean>;
+  wsxyTactics: () => Promise<WsxyTacticsState | null>;
+  wsxyTacticsApply?: (plan: string | null, revision: number, layoutSignature?: string) => Promise<boolean>;
+  wsxyTacticsRun: (req?: { bonds?: string[] }) => Promise<boolean>;
   onFrame: (cb: (payload: OverlayFramePayload) => void) => () => void;
   onSimState: (cb: (sim: SimViewState) => void) => () => void;
   onStatus: (cb: (status: OverlayRuntimeStatus) => void) => () => void;

@@ -1,8 +1,8 @@
-// WSYX -> Arknights Live overlay hand-off.  Writes only the fields the overlay needs;
-// the full search remains in the WSYX workbench.
+// WSXY -> Arknights Live overlay hand-off.  Writes only the fields the overlay needs;
+// the full search remains in the WSXY workbench.
 
-export const OVERLAY_SCHEMA = 'wsyx.overlay-tactics/1';
-export const OVERLAY_RUN_SCHEMA = 'wsyx.overlay-tactics-run/1';
+export const OVERLAY_SCHEMA = 'wsxy.overlay-tactics/1';
+export const OVERLAY_RUN_SCHEMA = 'wsxy.overlay-tactics-run/1';
 
 export function boardSignature(board) {
   return (board || [])

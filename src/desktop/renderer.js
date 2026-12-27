@@ -1,5 +1,5 @@
 import { createTactics } from './tactics.js';
-const api=window.wsyx,content=document.querySelector('#content'),summary=document.querySelector('#summary'),status=document.querySelector('#status');
+const api=window.wsxy,content=document.querySelector('#content'),summary=document.querySelector('#summary'),status=document.querySelector('#status');
 let state,view=api.nativeLive?'tactics':'modules',selected=new Set(),filter='all',detailId=null;
 const E=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 const button=(label,fn,cls)=>{const b=E('button',label,cls);b.onclick=fn;return b};
@@ -20,9 +20,9 @@ function modules(){
     const embedded=state.embedded?.[p.id];
     const historyOnly=state.nativeLive||state.packaged&&!embedded&&p.id==='ark-dps';
     const card=E('article',undefined,'card');
-    card.append(E('h2',p.name),E('p',p.version+' · '+p.license,'tag'),E('p',state.nativeLive?'历史与阵容适配器已内置':embedded?'已内置（随 WSYX 分发）':historyOnly?'历史导入已内置 · 独立程序未内置（可选）':state.paths[p.id]?'已配置（未验证连接）':'未配置上游程序'));
+    card.append(E('h2',p.name),E('p',p.version+' · '+p.license,'tag'),E('p',state.nativeLive?'历史与阵容适配器已内置':embedded?'已内置（随 WSXY 分发）':historyOnly?'历史导入已内置 · 独立程序未内置（可选）':state.paths[p.id]?'已配置（未验证连接）':'未配置上游程序'));
     const list=E('ul');for(const cap of p.capabilities)list.append(E('li',cap));
-    const description=state.nativeLive?'在 Live 内导入此来源的历史数据，查看统计、目标阵容并手动关联对局。':embedded?p.id==='arknights-live'?'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':p.id==='stronghold-assistant'?'完整的自包含程序随 WSYX 分发，无需另行下载、配置 .NET 或选择 exe；点击「启动内置程序」由它打开自己的窗口，历史文件也可直接导入。':'推演与实时导出使用随 WSYX 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':historyOnly?'BattleRecord JSON 历史摘要导入已内置，无需安装 ArkDPS。独立的 ArkDPS 桌面程序未内置于发行包，WSYX 的战术推演与历史功能也不依赖它。':p.id==='arknights-live'?'战术推演使用本机 Live 引擎。支持回放和可选源码版实时桥接。':'支持独立启动与历史摘要导入。';
+    const description=state.nativeLive?'在 Live 内导入此来源的历史数据，查看统计、目标阵容并手动关联对局。':embedded?p.id==='arknights-live'?'推演与实时导出使用随 WSXY 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':p.id==='stronghold-assistant'?'完整的自包含程序随 WSXY 分发，无需另行下载、配置 .NET 或选择 exe；点击「启动内置程序」由它打开自己的窗口，历史文件也可直接导入。':'推演与实时导出使用随 WSXY 分发的内置程序，无需另行下载、选择 exe 或修改上游源码。':historyOnly?'BattleRecord JSON 历史摘要导入已内置，无需安装 ArkDPS。独立的 ArkDPS 桌面程序未内置于发行包，WSXY 的战术推演与历史功能也不依赖它。':p.id==='arknights-live'?'战术推演使用本机 Live 引擎。支持回放和可选源码版实时桥接。':'支持独立启动与历史摘要导入。';
     card.append(E('h3','上游功能范围'),list,E('p',description));
     const actions=E('div',undefined,'actions');
     if(!historyOnly){

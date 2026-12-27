@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '@shared/types';
 import {
-  matchesWsyxState, overlayBoardSignature,
-  type WsyxTacticsPlan,
-  type WsyxTacticsResult,
-  type WsyxTacticsScore,
-  type WsyxTacticsState,
-  type WsyxTacticsUnit,
-} from '@shared/wsyx-tactics';
-import { WsyxWaveIntel } from './WsyxWaveIntel';
-import { WsyxEquipmentTracker } from './WsyxEquipmentTracker';
+  matchesWsxyState, overlayBoardSignature,
+  type WsxyTacticsPlan,
+  type WsxyTacticsResult,
+  type WsxyTacticsScore,
+  type WsxyTacticsState,
+  type WsxyTacticsUnit,
+} from '@shared/wsxy-tactics';
+import { WsxyWaveIntel } from './WsxyWaveIntel';
+import { WsxyEquipmentTracker } from './WsxyEquipmentTracker';
 
 interface WidgetProps {
   showTactics?:boolean;
   showEquipment?:boolean;
   showShop?:boolean;
   state: ViewState;
-  tactics: WsyxTacticsState | null;
+  tactics: WsxyTacticsState | null;
   assetsBase: string;
   onRerun: (bonds?: string[]) => void;
   onOpenDetail?: () => void;
@@ -25,7 +25,7 @@ interface WidgetProps {
 const PROFILE_NAMES: Record<string, string> = { quick: '快速', normal: '标准', deep: '深入' };
 const DIRECTION_NAMES = ['上', '右', '下', '左'];
 const DIRECTION_ARROWS = ['↑', '→', '↓', '←'];
-const DISPLAY_KEY = 'wsyx.overlay.tactics.unitDisplay';
+const DISPLAY_KEY = 'wsxy.overlay.tactics.unitDisplay';
 const STAGE_LABELS: Record<string, string> = {
   battle: '战斗', prepEnd: '休整结束', battleEnd: '战斗结束', roundStart: '回合开始',
   nextPrep: '进入休整', other: '其他',
@@ -45,8 +45,8 @@ function viewingTeammateSeat(state: ViewState): number | null {
   return state.viewingSeat != null && state.viewingSeat !== state.mySeat ? state.viewingSeat : null;
 }
 
-function usableResult(state: ViewState, tactics: WsyxTacticsState | null): tactics is WsyxTacticsState & { result: WsyxTacticsResult } {
-  return Boolean(tactics && (tactics.status === 'ready' || tactics.status === 'running') && tactics.result && matchesWsyxState(tactics, state));
+function usableResult(state: ViewState, tactics: WsxyTacticsState | null): tactics is WsxyTacticsState & { result: WsxyTacticsResult } {
+  return Boolean(tactics && (tactics.status === 'ready' || tactics.status === 'running') && tactics.result && matchesWsxyState(tactics, state));
 }
 
 interface WaitingInfo {
@@ -55,7 +55,7 @@ interface WaitingInfo {
   progress?: { done: number; limit: number; seeds: number; stage?: string };
 }
 
-function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): WaitingInfo {
+function waitingInfo(state: ViewState, tactics: WsxyTacticsState | null): WaitingInfo {
   const text = (s: string): WaitingInfo => ({ busy: false, text: s });
   if (!tactics) return text('等待内置战术服务同步局面');
   if (tactics.status === 'inactive' || !tactics.follow) {
@@ -63,7 +63,7 @@ function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): Waitin
   }
   if (state.mySeat == null) return text('等待本局座位同步…');
   const identified = Number.isInteger(tactics.round) && typeof tactics.boardSignature === 'string';
-  if (identified && !matchesWsyxState(tactics, state)) {
+  if (identified && !matchesWsxyState(tactics, state)) {
     const mate = viewingTeammateSeat(state);
     return text(mate != null ? `战术服务正在同步队友 ${mate}P 的摆位与漏怪预测…` : '战术服务正在同步当前摆位…');
   }
@@ -82,10 +82,10 @@ function waitingInfo(state: ViewState, tactics: WsyxTacticsState | null): Waitin
 
 function StatusBody({ info }: { info: WaitingInfo }) {
   return (
-    <div class="wsyx-status-body">
-      <div class={`wsyx-status-text ${info.busy ? 'is-busy' : ''}`}>{info.text}</div>
+    <div class="wsxy-status-body">
+      <div class={`wsxy-status-text ${info.busy ? 'is-busy' : ''}`}>{info.text}</div>
       {info.progress && (
-        <div class="ov-progress-track wsyx-progress">
+        <div class="ov-progress-track wsxy-progress">
           <div style={{ width: `${Math.round((info.progress.done / Math.max(1, info.progress.limit)) * 100)}%` }} />
         </div>
       )}
@@ -93,8 +93,8 @@ function StatusBody({ info }: { info: WaitingInfo }) {
   );
 }
 
-function changesFor(plan: WsyxTacticsPlan, original: WsyxTacticsScore): string[] {
-  const before = new Map<number, WsyxTacticsUnit>(original.board.map((u) => [u.uid, u]));
+function changesFor(plan: WsxyTacticsPlan, original: WsxyTacticsScore): string[] {
+  const before = new Map<number, WsxyTacticsUnit>(original.board.map((u) => [u.uid, u]));
   const swaps: string[] = [], out: string[] = [];
   for (const [i, u] of plan.board.entries()) {
     if (u.fromSlot != null) {
@@ -129,8 +129,8 @@ function useUnitDisplay(): [UnitDisplay, (mode: UnitDisplay) => void] {
 }
 
 function BoardPreview({ result, plan, assetsBase, display }: {
-  result: WsyxTacticsResult;
-  plan: WsyxTacticsPlan;
+  result: WsxyTacticsResult;
+  plan: WsxyTacticsPlan;
   assetsBase: string;
   display: UnitDisplay;
 }) {
@@ -142,7 +142,7 @@ function BoardPreview({ result, plan, assetsBase, display }: {
   for (let x = 5; x >= 2; x--) for (let y = 2; y <= 10; y++) cells.push({ x, y });
   return (
     <div
-      class={`wsyx-board ${plan.key === 'stack' || plan.key === 'alternative' ? 'is-stack' : 'is-guard'}`}
+      class={`wsxy-board ${plan.key === 'stack' || plan.key === 'alternative' ? 'is-stack' : 'is-guard'}`}
       role="img"
       aria-label="战术 推荐摆位棋盘预览：上方 x=5、左侧 y=2，箭头表示朝向"
     >
@@ -159,14 +159,14 @@ function BoardPreview({ result, plan, assetsBase, display }: {
         return (
           <div
             key={key}
-            class={`wsyx-tile ${type} ${unit ? 'occupied' : ''} ${changed ? 'changed' : ''}`}
+            class={`wsxy-tile ${type} ${unit ? 'occupied' : ''} ${changed ? 'changed' : ''}`}
             title={title}
           >
             {unit && (
               <>
-                <span class="wsyx-tile-arrow">{DIRECTION_ARROWS[unit.dir] || '?'}</span>
+                <span class="wsxy-tile-arrow">{DIRECTION_ARROWS[unit.dir] || '?'}</span>
                 {canAvatar ? (
-                  <span class="wsyx-tile-face">
+                  <span class="wsxy-tile-face">
                     <img
                       src={`${assetsBase}/operator-avatars/${encodeURIComponent(unit.charId || '')}.png`}
                       alt={unit.name}
@@ -175,10 +175,10 @@ function BoardPreview({ result, plan, assetsBase, display }: {
                     />
                     <em>{unit.name}</em>
                   </span>
-                ) : <span class="wsyx-tile-name">{unit.name}</span>}
+                ) : <span class="wsxy-tile-name">{unit.name}</span>}
               </>
             )}
-            {!unit && summons.has(key) && <span class="wsyx-tile-summon">召</span>}
+            {!unit && summons.has(key) && <span class="wsxy-tile-summon">召</span>}
           </div>
         );
       })}
@@ -187,7 +187,7 @@ function BoardPreview({ result, plan, assetsBase, display }: {
 }
 
 function EffectiveBonds({ tactics, onRerun }: {
-  tactics: WsyxTacticsState;
+  tactics: WsxyTacticsState;
   onRerun: (bonds?: string[]) => void;
 }) {
   const committed = tactics.targetBonds ?? tactics.result?.targetBonds ?? [];
@@ -208,27 +208,27 @@ function EffectiveBonds({ tactics, onRerun }: {
     submitted: activeEdit?.base === committedKey ? activeEdit.submitted : undefined });
   if (!choices.length) return null;
   return (
-    <div class="wsyx-effective" role="group" aria-label="叠层有效词条" data-interactive-surface="1">
-      <span class="wsyx-effective-label">有效词条</span>
-      <div class="wsyx-effective-options">
+    <div class="wsxy-effective" role="group" aria-label="叠层有效词条" data-interactive-surface="1">
+      <span class="wsxy-effective-label">有效词条</span>
+      <div class="wsxy-effective-options">
       <button type="button" data-direct-click="1" aria-pressed={!targets.length}
-        class={`wsyx-effective-chip ${targets.length ? '' : 'on'}`}
+        class={`wsxy-effective-chip ${targets.length ? '' : 'on'}`}
         onClick={() => change([])} title="所有盟约层都计入叠层目标">全部</button>
       {choices.map(id => (
         <button key={id} type="button" data-direct-click="1" aria-pressed={targets.includes(id)}
-          class={`wsyx-effective-chip ${targets.includes(id) ? 'on' : ''}`}
+          class={`wsxy-effective-chip ${targets.includes(id) ? 'on' : ''}`}
           onClick={() => change(targets.includes(id) ? targets.filter(x => x !== id) : [...targets, id])}
           title={`把「${names[id] || id}」的预计新增层计入叠层目标，可多选`}
         >{names[id] || id}</button>
       ))}
       </div>
-      <div class="wsyx-effective-actions">
+      <div class="wsxy-effective-actions">
       <button type="button" class="ov-btn ov-btn-direct" data-direct-click="1"
         disabled={!dirty} onClick={() => {
           setEdit({ base: committedKey, targets: [...targets], submitted: selectionKey(targets) });
           onRerun([...targets]);
         }}>按所选重算</button>
-      <small class="wsyx-effective-hint">{dirty ? '未提交 · 可继续多选' : '修改后统一重算'}</small>
+      <small class="wsxy-effective-hint">{dirty ? '未提交 · 可继续多选' : '修改后统一重算'}</small>
       </div>
     </div>
   );
@@ -236,11 +236,11 @@ function EffectiveBonds({ tactics, onRerun }: {
 
 function BondControls({ state, tactics, onRerun }: {
   state: ViewState;
-  tactics: WsyxTacticsState | null;
+  tactics: WsxyTacticsState | null;
   onRerun: (bonds?: string[]) => void;
 }) {
   if (!tactics || state.phase !== 'prep' || viewingTeammateSeat(state) != null ||
-      !matchesWsyxState(tactics, state) || tactics.result?.simulationOnly) return null;
+      !matchesWsxyState(tactics, state) || tactics.result?.simulationOnly) return null;
   return <EffectiveBonds key={`${tactics.round}:${tactics.seat}:${tactics.revision}`} tactics={tactics} onRerun={onRerun} />;
 }
 
@@ -253,7 +253,7 @@ function PlanView({
   detailed = false,
   appliedPlan, onApply,
 }: {
-  result: WsyxTacticsResult;
+  result: WsxyTacticsResult;
   round: number | undefined;
   profile: string | undefined;
   assetsBase: string;
@@ -271,14 +271,14 @@ function PlanView({
     ?? result.plans.find((p) => p.key === 'guard')
     ?? result.plans[0];
   if(result.simulationOnly || viewingMateSeat != null) return (
-    <div class="wsyx-status-body">
+    <div class="wsxy-status-body">
       <strong>队友当前阵容模拟</strong>
       <div>均漏 {fmtNum(result.original.leaks)} · 最多 {result.original.worst} · 零漏 {fmtPct(result.original.clear)}</div>
       <div>预计新增 {fmtNum(result.original.layers)} 层 · {result.seeds} 次样本</div>
       <small>观战时仅模拟当前阵容，不搜索或展示摆位方案。</small>
     </div>
   );
-  if (!chosen) return <div class="wsyx-status-body"><div class="wsyx-status-text">战术服务没有返回可用摆位。</div></div>;
+  if (!chosen) return <div class="wsxy-status-body"><div class="wsxy-status-text">战术服务没有返回可用摆位。</div></div>;
   const changes = changesFor(chosen, result.original);
   const bonds = Object.entries(chosen.byBond).sort((a, b) => b[1] - a[1]);
   const targets = result.targetBonds || [];
@@ -308,8 +308,8 @@ function PlanView({
 
   return (
     <>
-      {result.provisional && <div class="wsyx-application-note">{appliedPlan ? '已固定暂定方案' : '推演中 · 暂定推荐'} · 每套 {result.seeds} 次，尚未精评</div>}
-      {onApply && <div class="wsyx-application-note" data-interactive-surface="1">
+      {result.provisional && <div class="wsxy-application-note">{appliedPlan ? '已固定暂定方案' : '推演中 · 暂定推荐'} · 每套 {result.seeds} 次，尚未精评</div>}
+      {onApply && <div class="wsxy-application-note" data-interactive-surface="1">
         <button type="button" class="ov-btn ov-btn-direct" data-direct-click="1"
           disabled={applying}
           onClick={async () => {
@@ -320,15 +320,15 @@ function PlanView({
         >{applying ? '正在固定…' : appliedPlan ? '取消应用并重算' : '应用'}</button>
         <span>{applying ? '正在确认应用，请确认后再手动调整。' : appliedPlan ? '参考方案已固定，请手动照图调整；当前回合暂停自动重算。' : '应用后固定参考图，方便手动调整。'}</span>
       </div>}
-      {applyError && <div class="wsyx-application-note">{applyError}</div>}
-      <div class="wsyx-tabs" role="tablist" aria-label="战术 推荐方案">
+      {applyError && <div class="wsxy-application-note">{applyError}</div>}
+      <div class="wsxy-tabs" role="tablist" aria-label="战术 推荐方案">
         {result.plans.map((plan) => (
           <button
             key={plan.key}
             type="button"
             role="tab"
             aria-selected={chosen.key === plan.key}
-            class={`wsyx-tab ${chosen.key === plan.key ? 'on' : ''}`}
+            class={`wsxy-tab ${chosen.key === plan.key ? 'on' : ''}`}
             data-direct-click="1"
             onClick={() => setPicked(plan.key)}
           >
@@ -336,58 +336,58 @@ function PlanView({
           </button>
         ))}
       </div>
-      {chosen.sameAs && <div class="wsyx-application-note">
+      {chosen.sameAs && <div class="wsxy-application-note">
         与{result.plans.find(plan => plan.key === chosen.sameAs)?.label || chosen.sameAs}推荐摆位相同
       </div>}
 
       {detailed && (
-        <div class="wsyx-detail-sub">
+        <div class="wsxy-detail-sub">
           {result.mapName || '当前地图'} · 第 {round ?? '—'} 回合{viewingMateSeat != null ? ` · 观战 ${viewingMateSeat}P` : ''}
           {' '}· {result.count} 名预计敌人 · {profileName}{target}
         </div>
       )}
 
-      <div class="wsyx-mainline">
-        <div class="wsyx-layers">
+      <div class="wsxy-mainline">
+        <div class="wsxy-layers">
           <strong class="mono">+{fmtNum(chosenGain)}</strong>
           <small>{targeting ? '有效词条叠层' : '平均新增层'}</small>
         </div>
-        <div class="wsyx-leak-stats">
-          <span class={`wsyx-leak ${leakTone}`}>均漏 <b class="mono">{fmtNum(chosen.leaks)}</b></span>
-          <span class={`wsyx-leak ${leakTone}`}>最多 <b class="mono">{chosen.worst}</b></span>
-          <span class={`wsyx-leak ${chosen.clear >= 1 ? 'is-safe' : ''}`}>零漏 <b class="mono">{fmtPct(chosen.clear)}</b></span>
+        <div class="wsxy-leak-stats">
+          <span class={`wsxy-leak ${leakTone}`}>均漏 <b class="mono">{fmtNum(chosen.leaks)}</b></span>
+          <span class={`wsxy-leak ${leakTone}`}>最多 <b class="mono">{chosen.worst}</b></span>
+          <span class={`wsxy-leak ${chosen.clear >= 1 ? 'is-safe' : ''}`}>零漏 <b class="mono">{fmtPct(chosen.clear)}</b></span>
         </div>
       </div>
 
       {chosen.diagnosis && (
-        <div class={`wsyx-leak-why is-${chosen.diagnosis.kind}`}>
-          <div class="wsyx-leak-why-head"><span>漏怪原因</span><strong>{chosen.diagnosis.summary}</strong></div>
-          {chosen.diagnosis.details.map((line) => <div key={line} class="wsyx-leak-why-line">{line}</div>)}
+        <div class={`wsxy-leak-why is-${chosen.diagnosis.kind}`}>
+          <div class="wsxy-leak-why-head"><span>漏怪原因</span><strong>{chosen.diagnosis.summary}</strong></div>
+          {chosen.diagnosis.details.map((line) => <div key={line} class="wsxy-leak-why-line">{line}</div>)}
         </div>
       )}
 
-      <div class={`wsyx-bonds ${targeting ? 'is-targeted' : ''}`}>
+      <div class={`wsxy-bonds ${targeting ? 'is-targeted' : ''}`}>
         {bonds.length
           ? bonds.map(([id, value]) => (
-            <span key={id} class={`wsyx-bond ${targets.includes(id) ? 'is-target' : ''}`}>
+            <span key={id} class={`wsxy-bond ${targets.includes(id) ? 'is-target' : ''}`}>
               {result.bondNames[id] || id}<b class="mono">+{fmtNum(value)}</b>
             </span>
           ))
-          : <span class="wsyx-none">没有新增盟约层</span>}
+          : <span class="wsxy-none">没有新增盟约层</span>}
       </div>
 
       {chosen.bondChanges?.length ? (
-        <div class="wsyx-bonds">
+        <div class="wsxy-bonds">
           换人后盟约档位
           {chosen.bondChanges.map(({ id, from, to }) => (
-            <span key={id} class="wsyx-bond">{result.bondNames[id] || id} {from} → {to}</span>
+            <span key={id} class="wsxy-bond">{result.bondNames[id] || id} {from} → {to}</span>
           ))}
         </div>
       ) : null}
 
-      <div class="wsyx-board-head">
+      <div class="wsxy-board-head">
         <span>摆位预览 <small>上 x=5 · 左 y=2</small></span>
-        <div class="wsyx-view-toggle" role="group" aria-label="干员名称显示方式">
+        <div class="wsxy-view-toggle" role="group" aria-label="干员名称显示方式">
           <button
             type="button"
             class={unitDisplay === 'avatar' ? 'on' : ''}
@@ -409,14 +409,14 @@ function PlanView({
       <BoardPreview result={result} plan={chosen} assetsBase={assetsBase} display={unitDisplay} />
 
       {(unitRows.length > 0 || stageRows.length > 0 || unattributed > 0.05) && (
-        <div class="wsyx-breakdown">
-          <div class="wsyx-breakdown-head">逐干员叠层 <small>预计均值</small></div>
+        <div class="wsxy-breakdown">
+          <div class="wsxy-breakdown-head">逐干员叠层 <small>预计均值</small></div>
           {unitRows.length > 0 && (
-            <div class="wsyx-units">
+            <div class="wsxy-units">
               {unitRows.map((u) => (
                 <span
                   key={u.uid}
-                  class="wsyx-unit-chip"
+                  class="wsxy-unit-chip"
                   title={`${u.name} #${u.uid} · 预计 +${fmtNum(u.total)} 层\n${u.bonds.map(([id, n]) => `${result.bondNames[id] || id} +${fmtNum(n)}`).join(' · ')}`}
                 >
                   <span>{u.name}{(nameCounts.get(u.name) || 0) > 1 ? ` #${u.uid}` : ''}</span>
@@ -424,58 +424,58 @@ function PlanView({
                   {detailed && <em>{u.bonds.map(([id, n]) => `${result.bondNames[id] || id}+${fmtNum(n)}`).join(' / ')}</em>}
                 </span>
               ))}
-              {unattributed > 0.05 && <span class="wsyx-unit-chip is-other"><span>未归因</span><b class="mono">+{fmtNum(unattributed)}</b></span>}
+              {unattributed > 0.05 && <span class="wsxy-unit-chip is-other"><span>未归因</span><b class="mono">+{fmtNum(unattributed)}</b></span>}
             </div>
           )}
           {stageRows.length > 0 && (
-            <div class="wsyx-stages">
-              <span class="wsyx-stages-label">来源</span>
+            <div class="wsxy-stages">
+              <span class="wsxy-stages-label">来源</span>
               {stageRows.map((s) => (
-                <span key={s.id} class="wsyx-stage">{STAGE_LABELS[s.id] || s.id}<b class="mono">+{fmtNum(s.total)}</b></span>
+                <span key={s.id} class="wsxy-stage">{STAGE_LABELS[s.id] || s.id}<b class="mono">+{fmtNum(s.total)}</b></span>
               ))}
             </div>
           )}
         </div>
       )}
 
-      <div class="wsyx-changes">
-        <div class="wsyx-changes-head">
+      <div class="wsxy-changes">
+        <div class="wsxy-changes-head">
           摆位调整{changes.length ? ` · ${changes.length} 处` : ''}
         </div>
         {changes.length ? (
-          <div class="wsyx-change-list">
-            {more.map((line, index) => <div key={index} class="wsyx-change" title={line}>{line}</div>)}
+          <div class="wsxy-change-list">
+            {more.map((line, index) => <div key={index} class="wsxy-change" title={line}>{line}</div>)}
             {!detailed && changes.length > more.length && (
-              <div class="wsyx-more-changes">还有 {changes.length - more.length} 处，点「详情」查看全部</div>
+              <div class="wsxy-more-changes">还有 {changes.length - more.length} 处，点「详情」查看全部</div>
             )}
           </div>
-        ) : <div class="wsyx-same">与当前摆位相同，无需调整</div>}
+        ) : <div class="wsxy-same">与当前摆位相同，无需调整</div>}
       </div>
 
       {detailed && (
-        <div class="wsyx-detail-original">
+        <div class="wsxy-detail-original">
           <span>原摆位</span>
           <span class="mono">平均漏怪 {fmtNum(result.original.leaks)} · {targeting ? '有效词条' : '平均新增'} {fmtNum(originalGain)} 层</span>
           <span class="mono">单次最多漏 {result.original.worst}</span>
         </div>
       )}
 
-      <div class="wsyx-foot">
+      <div class="wsxy-foot">
         <span>{viewingMateSeat != null ? `观战 ${viewingMateSeat}P · ` : ''}{profileName} · Live 推演 {result.evaluated} 套 × {result.seeds} 次{target}</span>
         {Boolean(result.benchEvaluated) && <span>其中 {result.benchEvaluated} 套含备战区换人</span>}
         {detailed && result.search && (
           <span>退火初筛 {result.search.scored} 套 · 其中 {result.search.submitted} 套进入推演</span>
         )}
         {detailed && result.assumptions.length > 0 && (
-          <span class="wsyx-assumption">{result.assumptions.join(' · ')}</span>
+          <span class="wsxy-assumption">{result.assumptions.join(' · ')}</span>
         )}
       </div>
     </>
   );
 }
 
-function useReference(state: ViewState, remote: WsyxTacticsState | null): [WsyxTacticsState | null, (plan: string | null) => Promise<boolean>] {
-  const [pin,setPin]=useState<{value:WsyxTacticsState;at:number}|null>(null);
+function useReference(state: ViewState, remote: WsxyTacticsState | null): [WsxyTacticsState | null, (plan: string | null) => Promise<boolean>] {
+  const [pin,setPin]=useState<{value:WsxyTacticsState;at:number}|null>(null);
   const valid=Boolean(pin && remote?.follow && state.phase==='prep' &&
     pin.value.round===state.round && pin.value.seat===state.mySeat &&
     viewingTeammateSeat(state)==null && pin.value.revision===remote.revision);
@@ -487,7 +487,7 @@ function useReference(state: ViewState, remote: WsyxTacticsState | null): [WsyxT
   const apply=async(plan:string|null)=>{
     if(!current||!Number.isInteger(current.revision))return false;
     const bridge=window.overlayApi ?? window.api;
-    if(!bridge?.wsyxTacticsApply)return false;
+    if(!bridge?.wsxyTacticsApply)return false;
     let layoutSignature: string | undefined;
     if(plan){
       const selected=current.result?.plans.find(p=>p.key===plan);
@@ -497,7 +497,7 @@ function useReference(state: ViewState, remote: WsyxTacticsState | null): [WsyxT
         result:{...current.result,plans:[selected]}}});
     }else setPin(null);
     try{
-      const accepted=await bridge.wsyxTacticsApply(plan,current.revision!,layoutSignature);
+      const accepted=await bridge.wsxyTacticsApply(plan,current.revision!,layoutSignature);
       if(!accepted)setPin(null);
       return accepted;
     }catch{setPin(null);return false;}
@@ -507,10 +507,10 @@ function useReference(state: ViewState, remote: WsyxTacticsState | null): [WsyxT
 
 function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpenDetail?: () => void }) {
   return (
-    <div class="wsyx-controls">
+    <div class="wsxy-controls">
       <button
         type="button"
-        class="ov-btn ov-btn-direct wsyx-icon-btn"
+        class="ov-btn ov-btn-direct wsxy-icon-btn"
         data-direct-click="1"
         onClick={() => onRerun()}
         title="重新推演当前局面（沿用工作台的档位与锁定）"
@@ -518,7 +518,7 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
       {onOpenDetail && (
         <button
           type="button"
-          class="ov-btn ov-btn-direct wsyx-detail-btn"
+          class="ov-btn ov-btn-direct wsxy-detail-btn"
           data-direct-click="1"
           onClick={onOpenDetail}
           title="查看全部推荐与摆位调整"
@@ -528,7 +528,7 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
   );
 }
 
-export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun, onOpenDetail,
+export function WsxyTacticsWidget({ state, tactics: remote, assetsBase, onRerun, onOpenDetail,
   showTactics=true,showEquipment=true,showShop=true }: WidgetProps) {
   const [tactics,apply]=useReference(state,remote);
   const ready = usableResult(state, tactics);
@@ -539,16 +539,16 @@ export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun,
   const mateSeat = viewingTeammateSeat(state);
   if(!showTactics&&!showEquipment&&!showShop)return null;
   return (
-    <div class={`ov-card ov-card-pad ov-pred-card wsyx-card ${accent}`}>
-      <div class="ov-row wsyx-head">
-        <div class="wsyx-title-group">
+    <div class={`ov-card ov-card-pad ov-pred-card wsxy-card ${accent}`}>
+      <div class="ov-row wsxy-head">
+        <div class="wsxy-title-group">
           <span class="ov-title">{!showTactics?'战局备战':mateSeat == null ? '战术摆位' : '队友战斗模拟'}</span>
-          {round != null && <span class="ov-muted wsyx-round">R{round}{mateSeat != null ? ` · 队友 ${mateSeat}P` : ''}</span>}
+          {round != null && <span class="ov-muted wsxy-round">R{round}{mateSeat != null ? ` · 队友 ${mateSeat}P` : ''}</span>}
         </div>
         {showTactics && <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />}
       </div>
       {showEquipment && tactics?.intel && tactics.round === state.round && state.phase === 'prep'
-        && <WsyxEquipmentTracker intel={tactics.intel} />}
+        && <WsxyEquipmentTracker intel={tactics.intel} />}
       {showTactics && <BondControls state={state} tactics={tactics} onRerun={onRerun} />}
       {showTactics && (ready
         ? <>
@@ -556,14 +556,14 @@ export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun,
           <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} />
         </>
         : <StatusBody info={info!} />)}
-      {showShop && <WsyxWaveIntel state={state} tactics={tactics} />}
+      {showShop && <WsxyWaveIntel state={state} tactics={tactics} />}
     </div>
   );
 }
 
-export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun }: {
+export function WsxyTacticsDetail({ state, tactics: remote, assetsBase, onRerun }: {
   state: ViewState;
-  tactics: WsyxTacticsState | null;
+  tactics: WsxyTacticsState | null;
   assetsBase: string;
   onRerun: (bonds?: string[]) => void;
 }) {
@@ -571,8 +571,8 @@ export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun 
   const ready = usableResult(state, tactics);
   const mateSeat = viewingTeammateSeat(state);
   return (
-    <div class="wsyx-detail">
-      <div class="wsyx-detail-head">
+    <div class="wsxy-detail">
+      <div class="wsxy-detail-head">
         <strong>战术 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />
       </div>
@@ -580,8 +580,8 @@ export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun 
       {ready ? <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed />
         : <StatusBody info={waitingInfo(state, tactics)} />}
       {tactics?.intel && tactics.round === state.round && state.phase === 'prep'
-        && <WsyxEquipmentTracker intel={tactics.intel} />}
-      <WsyxWaveIntel state={state} tactics={tactics} />
+        && <WsxyEquipmentTracker intel={tactics.intel} />}
+      <WsxyWaveIntel state={state} tactics={tactics} />
     </div>
   );
 }

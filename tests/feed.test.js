@@ -16,7 +16,7 @@ function fake() {
     buildSimSnapshot(){return null;}};
 }
 function temp(t) {
-  const dir=mkdtempSync(join(tmpdir(),'wsyx-feed-'));
+  const dir=mkdtempSync(join(tmpdir(),'wsxy-feed-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   return dir;
 }
@@ -34,12 +34,12 @@ test('exporter writes an opt-in local view and consumer refuses stale or malform
   const dir=temp(t);
   const program="const exp=require("+JSON.stringify(resolve('src/tactics/exporter.cjs'))+"); exp.publish(("+fake.toString()+")());";
   execFileSync(process.execPath,['-e',program],{env:{...process.env,HOME:dir,USERPROFILE:dir}});
-  const file=join(dir,'.wsyx','current.json');
+  const file=join(dir,'.wsxy','current.json');
   const {at,session}=JSON.parse(readFileSync(file));
   assert.equal(readFeed(file,at).entry.visible[0].name,'甲');
   assert.throws(()=>readFeed(file,at+5001),/过期/);
   assert.throws(()=>readFeed(file,at-3000),/过期/);
-  writeFileSync(file,JSON.stringify({schema:'wsyx.feed/1',at,session,entry:null}));
+  writeFileSync(file,JSON.stringify({schema:'wsxy.feed/1',at,session,entry:null}));
   assert.equal(readFeed(file,at).entry,null);
   writeFileSync(file,'bad input');
   assert.throws(()=>readFeed(file,at));

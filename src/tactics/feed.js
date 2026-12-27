@@ -2,7 +2,7 @@ import { statSync, readFileSync } from 'node:fs';
 
 export function checkEntry(e) {
   const list=(v,limit)=>Array.isArray(v) && v.length<=limit;
-  if (!e || e.schema!=='wsyx.tactics/1' || !Number.isInteger(e.round) || e.round<1 || e.round>100 ||
+  if (!e || e.schema!=='wsxy.tactics/1' || !Number.isInteger(e.round) || e.round<1 || e.round>100 ||
       ![1,2,3,4].includes(e.seat) || !['V3_1','V3_1_1'].includes(e.gameVersion) ||
       !list(e.visible,80) || !list(e.stock,512) || !list(e.shop,24) || !list(e.inventory,80) ||
       !list(e.teammates,3) || !list(e.options,20) || !list(e.commandChoices,20)) throw Error('局面格式或数据版本不受支持');
@@ -32,7 +32,7 @@ export function readFeed(file, now=Date.now()) {
   const info=statSync(file);
   if (!info.isFile() || info.size>2*1024*1024) throw Error('实时文件无效或超过 2 MiB');
   const data=JSON.parse(readFileSync(file,'utf8'));
-  if (data.schema!=='wsyx.feed/1' || !Number.isSafeInteger(data.session) ||
+  if (data.schema!=='wsxy.feed/1' || !Number.isSafeInteger(data.session) ||
       !Number.isSafeInteger(data.at) || now-data.at>5000 || data.at>now+1000) throw Error('实时数据已过期，等待 Live 更新');
   return {session:data.session,entry:data.entry===null ? null : checkEntry(data.entry)};
 }

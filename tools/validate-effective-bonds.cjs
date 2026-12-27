@@ -6,13 +6,13 @@ const path=require('node:path');
 const live=path.resolve(__dirname,'../upstreams/arknights-live');
 const bundle=buildSync({stdin:{contents:`
   import {render,h} from 'preact';
-  import {WsyxTacticsWidget} from './ui/overlay/widgets/WsyxTacticsWidget';
+  import {WsxyTacticsWidget} from './ui/overlay/widgets/WsxyTacticsWidget';
   import {QuickModalLayer} from './ui/overlay/widgets/QuickModalLayer';
   window.requests=[];
   const run=bonds=>window.requests.push(bonds);
   window.draw=({modal,...p})=>render(modal
     ? h(QuickModalLayer,{...p,assetsBase:'',tab:'sim',onSelectTab(){},onClose(){},onRerunSim:run})
-    : h(WsyxTacticsWidget,{...p,assetsBase:'',onRerun:run}),document.getElementById('root'));
+    : h(WsxyTacticsWidget,{...p,assetsBase:'',onRerun:run}),document.getElementById('root'));
 `,resolveDir:live},bundle:true,write:false,format:'iife',jsx:'automatic',jsxImportSource:'preact',
   tsconfig:path.join(live,'tsconfig.ui.json')}).outputFiles[0].text;
 const score={leaks:0,layers:6,worst:0,clear:1,byBond:{A:1,B:2,C:3},
@@ -23,7 +23,7 @@ const result={mapName:'地图',count:2,evaluated:4,seeds:4,provisional:true,targ
     {...score,key:'stack',label:'叠层最高',sameAs:'guard'},{...score,key:'balance',label:'平衡',sameAs:'guard'}],
   targetBonds:[],bondChoices:['A','B','C'],bondNames:names,tiles:[],summons:[]};
 const initial=modal=>({modal,state:{round:5,mySeat:1,phase:'prep',board:[{id:1,x:2,y:2,dn:0}],bench:[]},
-  tactics:{schema:'wsyx.overlay-tactics/1',round:5,seat:1,follow:true,revision:7,status:'running',updatedAt:1,
+  tactics:{schema:'wsxy.overlay-tactics/1',round:5,seat:1,follow:true,revision:7,status:'running',updatedAt:1,
     boardSignature:'1:2:2:0',targetBonds:[],bondChoices:['A','B','C'],bondNames:names,
     progress:{done:4,limit:32,seeds:4},result}});
 (async()=>{
@@ -33,7 +33,7 @@ const initial=modal=>({modal,state:{round:5,mySeat:1,phase:'prep',board:[{id:1,x
       const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
       page.on('pageerror',e=>errors.push(e.message));
       await page.setContent(`<div id="root" style="width:${width}px"></div>`);
-      for(const file of ['ui/shared/theme.css','ui/overlay/overlay.css','ui/shared/wsyx-tactics.css'])
+      for(const file of ['ui/shared/theme.css','ui/overlay/overlay.css','ui/shared/wsxy-tactics.css'])
         await page.addStyleTag({path:path.join(live,file)});
       await page.addScriptTag({content:bundle});
       const props=initial(modal),draw=()=>page.evaluate(p=>draw(p),props);
@@ -43,7 +43,7 @@ const initial=modal=>({modal,state:{round:5,mySeat:1,phase:'prep',board:[{id:1,x
       const chip=name=>group.getByRole('button',{name,exact:true});
       const submit=()=>chip('按所选重算').click();
       const requests=()=>page.evaluate(()=>requests);
-      const positions=()=>group.locator('.wsyx-effective-chip').evaluateAll(els=>els.map(el=>{
+      const positions=()=>group.locator('.wsxy-effective-chip').evaluateAll(els=>els.map(el=>{
         const {x,y,width,height}=el.getBoundingClientRect();return {name:el.textContent,x,y,width,height};
       }));
       const before=await positions();

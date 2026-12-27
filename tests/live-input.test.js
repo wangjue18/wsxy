@@ -41,7 +41,7 @@ test('manual runs receive fresh shop inputs without changing the current revisio
 });
 
 test('intel refresh keeps provisional, running and applied references intact',()=>{
-  const previous={schema:'wsyx.overlay-tactics/1',follow:true,revision:5,status:'running',
+  const previous={schema:'wsxy.overlay-tactics/1',follow:true,revision:5,status:'running',
     appliedPlan:'guard',result:{provisional:true},progress:{done:8,limit:32}};
   const next=nextOverlay(previous,{type:'intel',revision:5,waves:[],ctx:{shop:[{i:0,n:'装备',kind:'item'}]}});
   assert.equal(next.result,previous.result);assert.equal(next.progress,previous.progress);

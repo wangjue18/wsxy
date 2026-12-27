@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { WsyxTacticsIntel } from '@shared/wsyx-tactics';
+import type { WsxyTacticsIntel } from '@shared/wsxy-tactics';
 
-const TRACK_KEY = 'wsyx.overlay.trackedEquipment';
+const TRACK_KEY = 'wsxy.overlay.trackedEquipment';
 const MAX_TRACKED = 32;
 
 interface EquipmentHit {
@@ -21,7 +21,7 @@ function loadTracked(): string[] {
   } catch { return []; }
 }
 
-function trackedHits(tracked: string[], intel: WsyxTacticsIntel): EquipmentHit[] {
+function trackedHits(tracked: string[], intel: WsxyTacticsIntel): EquipmentHit[] {
   const wanted = new Set(tracked);
   if (!wanted.size) return [];
   const hits: EquipmentHit[] = [];
@@ -45,7 +45,7 @@ function trackedHits(tracked: string[], intel: WsyxTacticsIntel): EquipmentHit[]
 }
 
 /** Persistent watch list + prominent current-shop hit banner. The list lives only on this device. */
-export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
+export function WsxyEquipmentTracker({ intel }: { intel: WsxyTacticsIntel }) {
   const [choosing, setChoosing] = useState(false);
   const [tierFilter, setTierFilter] = useState<number | null>(null);
   const [tracked, setTracked] = useState<string[]>(loadTracked);
@@ -65,34 +65,34 @@ export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
   return (
     <>
       {hits.length > 0 && (
-        <section class="wsyx-track-alert" data-wsyx-track-alert="1" role="status">
-          <div class="wsyx-track-alert-head">
-            <span class="wsyx-track-alert-icon">!</span>
+        <section class="wsxy-track-alert" data-wsxy-track-alert="1" role="status">
+          <div class="wsxy-track-alert-head">
+            <span class="wsxy-track-alert-icon">!</span>
             <strong>追踪装备命中</strong>
-            <span class="wsyx-track-alert-count">{hits.length} 条</span>
+            <span class="wsxy-track-alert-count">{hits.length} 条</span>
           </div>
           {hits.map((hit) => (
-            <div key={`${hit.slot}:${hit.via}:${hit.equipment}`} class="wsyx-track-hit">
-              <span class="wsyx-track-slot mono">第{hit.slot}格</span>
+            <div key={`${hit.slot}:${hit.via}:${hit.equipment}`} class="wsxy-track-hit">
+              <span class="wsxy-track-slot mono">第{hit.slot}格</span>
               {hit.via === 'shelf' ? (
-                <span class="wsyx-track-hit-main"><b>{hit.shopName}</b> 在售</span>
+                <span class="wsxy-track-hit-main"><b>{hit.shopName}</b> 在售</span>
               ) : (
-                <span class="wsyx-track-hit-main"><b>{hit.shopName}</b> → 可获得 <b>{hit.equipment}</b></span>
+                <span class="wsxy-track-hit-main"><b>{hit.shopName}</b> → 可获得 <b>{hit.equipment}</b></span>
               )}
-              <span class="wsyx-track-reason" title={hit.reason}>{hit.reason}</span>
+              <span class="wsxy-track-reason" title={hit.reason}>{hit.reason}</span>
             </div>
           ))}
         </section>
       )}
-      <section class="wsyx-tracker">
-        <div class="wsyx-tracker-head">
+      <section class="wsxy-tracker">
+        <div class="wsxy-tracker-head">
           <strong>装备追踪</strong>
           <span>{tracked.length ? `已追踪 ${tracked.length} 件 · 仅本机` : '未追踪 · 商店命中会提醒'}</span>
         </div>
         {tracked.length > 0 && (
-          <div class="wsyx-tracker-list">
+          <div class="wsxy-tracker-list">
             {tracked.map((name) => (
-              <span key={name} class="wsyx-track-chip">
+              <span key={name} class="wsxy-track-chip">
                 {name}
                 <button
                   type="button"
@@ -107,14 +107,14 @@ export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
         )}
         <button
           type="button"
-          class="wsyx-tracker-select"
+          class="wsxy-tracker-select"
           data-direct-click="1"
           aria-expanded={choosing}
           onClick={() => setChoosing(value => !value)}
         >{choosing ? '收起装备选择' : '＋ 添加要追踪的装备…'}</button>
         {choosing && (
-          <div class="wsyx-tracker-picker" data-interactive-surface="1">
-            <div class="wsyx-tracker-tiers" role="group" aria-label="装备阶数">
+          <div class="wsxy-tracker-picker" data-interactive-surface="1">
+            <div class="wsxy-tracker-tiers" role="group" aria-label="装备阶数">
               {[null, ...tiers].map(tier => (
                 <button
                   key={tier ?? 'all'}
@@ -125,7 +125,7 @@ export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
                 >{tier == null ? '全部' : tier > 0 ? tier + '阶' : '其他'}</button>
               ))}
             </div>
-            <div class="wsyx-tracker-options">
+            <div class="wsxy-tracker-options">
               {catalog.filter(x => tierFilter == null || x.tier === tierFilter).map(x => (
                 <button
                   key={x.name}
@@ -138,7 +138,7 @@ export function WsyxEquipmentTracker({ intel }: { intel: WsyxTacticsIntel }) {
               ))}
               {!catalog.length && <span>装备目录尚未同步，等待本轮情报更新</span>}
             </div>
-            <div class="wsyx-tracker-limit">点击装备切换追踪，最多 {MAX_TRACKED} 件 · 仅本机保存</div>
+            <div class="wsxy-tracker-limit">点击装备切换追踪，最多 {MAX_TRACKED} 件 · 仅本机保存</div>
           </div>
         )}
 

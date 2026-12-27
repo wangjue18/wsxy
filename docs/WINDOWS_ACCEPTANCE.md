@@ -5,12 +5,12 @@
 ## 已可重复的自动检查
 
 ```sh
-WSYX_TEST_LIVE=upstreams/arknights-live node --test tests/application-runtime.test.js
+WSXY_TEST_LIVE=upstreams/arknights-live node --test tests/application-runtime.test.js
 cd upstreams/arknights-live
 node scripts/test-overlay-infra.mjs
 ```
 
-PowerShell 可先设置 `$env:WSYX_TEST_LIVE='upstreams/arknights-live'` 再运行第一条 node 命令。已安装 Playwright 与 Chromium 的开发环境还可运行 `node tools/validate-live-ui.cjs <报告目录>`，生成 ui.json 和截图。可通过 CHROMIUM_EXECUTABLE 指定现有浏览器。
+PowerShell 可先设置 `$env:WSXY_TEST_LIVE='upstreams/arknights-live'` 再运行第一条 node 命令。已安装 Playwright 与 Chromium 的开发环境还可运行 `node tools/validate-live-ui.cjs <报告目录>`，生成 ui.json 和截图。可通过 CHROMIUM_EXECUTABLE 指定现有浏览器。
 
 | 范围 | 自动覆盖 | 尚需原生确认 |
 |---|---|---|

@@ -44,7 +44,7 @@ test('manual references require an exact Live record, ambiguity and unlinked DPS
   assert.equal(references(state,'a').suggested,'');
 });
 test('reimport enriches legacy summary without changing record, group or original date',async t=>{
-  const dir=await mkdtemp(join(tmpdir(),'wsyx-lineup-'));
+  const dir=await mkdtemp(join(tmpdir(),'wsxy-lineup-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const store=new Store(dir);
   const [record]=registry.import('stronghold-assistant',JSON.stringify({

@@ -13,24 +13,24 @@ REQUIRED = (
     'arknights-live.exe', 'resources/app/dist/main/main.js',
     'resources/app/dist/engine/engine.js', 'resources/app/dist/ui/studio/index.html',
     'resources/scripts/sim-spec-builder.mjs', 'resources/scripts/enemy-intel.cjs',
-    'resources/vendor/wsyx/package.json',
-    'resources/vendor/wsyx/src/desktop/live-host.js',
-    'resources/vendor/wsyx/src/desktop/live-preload.cjs',
-    'resources/vendor/wsyx/src/desktop/index.html',
-    'resources/vendor/wsyx/src/tactics/worker.js',
-    'resources/vendor/wsyx/src/tactics/exporter.cjs',
+    'resources/vendor/wsxy/package.json',
+    'resources/vendor/wsxy/src/desktop/live-host.js',
+    'resources/vendor/wsxy/src/desktop/live-preload.cjs',
+    'resources/vendor/wsxy/src/desktop/index.html',
+    'resources/vendor/wsxy/src/tactics/worker.js',
+    'resources/vendor/wsxy/src/tactics/exporter.cjs',
     'resources/vendor/stronghold-sim/server/match/board.js',
     'resources/bin/WinDivert.dll',
     'resources/bin/WinDivert64.sys',
     'resources/licenses/WinDivert-LICENSE.txt',
 )
 NOTICE = """Live integrated build
-Source and modifications: https://github.com/wangjue18/wsyx
+Source and modifications: https://github.com/wangjue18/wsxy
 Live upstream: https://github.com/c-x-b/arknights-live
 Live is GPL-3.0-or-later. See resources/LICENSE and the source repository.
 The workbench, tactics, historical import and comparison modules are bundled inside Live.
-Start arknights-live.exe. WSYX.exe and StrongholdAssistant.exe are not required.
-Online auto-update is removed; the fork is updated by installing a newer WSYX package.
+Start arknights-live.exe. WSXY.exe and StrongholdAssistant.exe are not required.
+Online auto-update is removed; the fork is updated by installing a newer WSXY package.
 The experimental opt-in WinDivert 2.2.2 backend bundles WinDivert.dll, WinDivert64.sys
 and their license (LGPL-3.0-or-later / GPL-2.0-or-later).
 """

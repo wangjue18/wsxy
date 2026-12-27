@@ -348,7 +348,7 @@ function reviewPanel(view,send) {
   if (view.bossReady) box.append(run,stop,
     el('p','按回放分组和实战血池联算 3 次，使用事后信息，仅供复盘。'),report);
   else if (view.round>=14 && !view.follow && !view.effect)
-    box.append(el('p','首领联算使用随 WSYX 分发的内置 Live 评测脚本，仅限事后复盘。'));
+    box.append(el('p','首领联算使用随 WSXY 分发的内置 Live 评测脚本，仅限事后复盘。'));
   return {box,
     settled({review:r}) {
       if (r.kind==='assist') {
@@ -487,7 +487,7 @@ export function createTactics(api,message,getState=()=>({})) {
     choice.replaceChildren();
     body.replaceChildren(group('card start',
       el('h2','选择推演数据'),
-      el('p',api.nativeLive?'Live 已内置战术推演与随机结果分析，后台模拟不会阻塞主界面。':'Arknights Live 已随 WSYX 内置，无需下载或选择 exe。推演在独立进程中运行包内固定版本的引擎代码。'),
+      el('p',api.nativeLive?'Live 已内置战术推演与随机结果分析，后台模拟不会阻塞主界面。':'Arknights Live 已随 WSXY 内置，无需下载或选择 exe。推演在独立进程中运行包内固定版本的引擎代码。'),
       el('h3','用回放复盘'),el('p','打开 Live 保存的单局 JSONL，在时间轴选择战前阵容，或查看道具使用前的局面。'),
       el('h3','跟随休整期'),el('p',api.nativeLive?'在 Live 主面板开启监听即可，战术服务会自动跟随休整期。':'请先在「模块管理 → Arknights Live」启动内置程序并确认正在监听。工作台会自动读取内置程序的本地只读导出；离开本页将停止跟随。')));
   }

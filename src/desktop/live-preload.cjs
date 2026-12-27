@@ -1,6 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron');
 const invoke=(name,...args)=>ipcRenderer.invoke('live-workbench:'+name,...args);
-contextBridge.exposeInMainWorld('wsyx',Object.freeze({
+contextBridge.exposeInMainWorld('wsxy',Object.freeze({
   nativeLive:true,
   ready:()=>invoke('ready'),
   tactics:(type,data)=>invoke('tactics',type,data),

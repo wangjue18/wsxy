@@ -14,7 +14,7 @@ import { profiles, DEFAULT_PROFILE } from './placement.js';
 import { buildEquipmentSources } from './equipment-tracker.js';
 import {liveInputKey,liveInfoKey,latestSnapshot,LIVE_SETTLE_MS} from './live-input.js';
 
-const stateDirectory=process.env.WSYX_STATE_DIR||join(homedir(),'.wsyx');
+const stateDirectory=process.env.WSXY_STATE_DIR||join(homedir(),'.wsxy');
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile=DEFAULT_PROFILE, allowBench=true, revision=0, selected=0, locks=[];
 let targetBonds=[];
@@ -160,13 +160,13 @@ const teammateFile=join(stateDirectory,'overlay-teammate.json');
 function readTeammate() {
   try {
     const data=JSON.parse(readFileSync(teammateFile,'utf8'));
-    if (data?.schema!=='wsyx.overlay-teammate/1' || !Number.isFinite(data.at) || Date.now()-data.at>3500 || !data.snapshot) return null;
+    if (data?.schema!=='wsxy.overlay-teammate/1' || !Number.isFinite(data.at) || Date.now()-data.at>3500 || !data.snapshot) return null;
     return data.snapshot;
   } catch { return null; }
 }
 function teammateEntry(snapshot) {
   return {
-    schema:'wsyx.tactics/1', viewingTeammate:true, round:snapshot.round, seat:snapshot.seat,
+    schema:'wsxy.tactics/1', viewingTeammate:true, round:snapshot.round, seat:snapshot.seat,
     gameVersion:snapshot.gameVersion, modeId:snapshot.modeId, mapId:snapshot.mapId,
     term:snapshot.shopLevel, gold:snapshot.funds, snapshot:{...snapshot,actualBattle:null},
     visible:[...snapshot.board,...snapshot.bench].slice(0,80).map(u=>({uid:u.uid,name:u.name,onBoard:snapshot.board.includes(u)})),

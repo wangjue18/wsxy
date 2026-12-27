@@ -63,35 +63,35 @@ let appPaths: AppPaths = resolveAppPaths({
   exeDir: process.execPath ? path.dirname(process.execPath) : undefined,
 });
 let appLogger: AppLogger = createAppLogger(appPaths.logsDir);
-const wsyxTacticsFile = path.join(os.homedir(), '.wsyx', 'overlay-tactics.json');
-const wsyxTacticsRunFile = path.join(os.homedir(), '.wsyx', 'overlay-tactics-run.json');
-const wsyxTeammateFile = path.join(os.homedir(), '.wsyx', 'overlay-teammate.json');
-const WSYX_TACTICS_SCHEMA = 'wsyx.overlay-tactics/1';
-const WSYX_TACTICS_RUN_SCHEMA = 'wsyx.overlay-tactics-run/1';
-const WSYX_TEAMMATE_SCHEMA = 'wsyx.overlay-teammate/1';
-let wsyxTeammateWasActive = false;
-function readWsyxTactics(): unknown {
+const wsxyTacticsFile = path.join(os.homedir(), '.wsxy', 'overlay-tactics.json');
+const wsxyTacticsRunFile = path.join(os.homedir(), '.wsxy', 'overlay-tactics-run.json');
+const wsxyTeammateFile = path.join(os.homedir(), '.wsxy', 'overlay-teammate.json');
+const WSXY_TACTICS_SCHEMA = 'wsxy.overlay-tactics/1';
+const WSXY_TACTICS_RUN_SCHEMA = 'wsxy.overlay-tactics-run/1';
+const WSXY_TEAMMATE_SCHEMA = 'wsxy.overlay-teammate/1';
+let wsxyTeammateWasActive = false;
+function readWsxyTactics(): unknown {
   try {
-    const st = fs.statSync(wsyxTacticsFile);
+    const st = fs.statSync(wsxyTacticsFile);
     if (!st.isFile() || st.size > 256 * 1024) return null;
-    const parsed = JSON.parse(fs.readFileSync(wsyxTacticsFile, 'utf8'));
-    return parsed && typeof parsed === 'object' && parsed.schema === WSYX_TACTICS_SCHEMA ? parsed : null;
+    const parsed = JSON.parse(fs.readFileSync(wsxyTacticsFile, 'utf8'));
+    return parsed && typeof parsed === 'object' && parsed.schema === WSXY_TACTICS_SCHEMA ? parsed : null;
   } catch { return null; }
 }
-function requestWsyxTacticsRun(input?: unknown): boolean {
+function requestWsxyTacticsRun(input?: unknown): boolean {
   try {
-    fs.mkdirSync(path.dirname(wsyxTacticsRunFile), { recursive: true });
+    fs.mkdirSync(path.dirname(wsxyTacticsRunFile), { recursive: true });
     let previous = 0;
     try {
-      const old = JSON.parse(fs.readFileSync(wsyxTacticsRunFile, 'utf8'));
+      const old = JSON.parse(fs.readFileSync(wsxyTacticsRunFile, 'utf8'));
       if (Number.isFinite(old?.id)) previous = Number(old.id);
     } catch {}
     const explicit = input && typeof input === 'object' && Array.isArray((input as { bonds?: unknown }).bonds)
       ? (input as { bonds: unknown[] }).bonds : null;
     const bonds = explicit === null ? null : [...new Set(explicit
       .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 80))].slice(0, 40);
-    fs.writeFileSync(wsyxTacticsRunFile, JSON.stringify({
-      schema: WSYX_TACTICS_RUN_SCHEMA, id: Math.max(Date.now(), previous + 1), requestedAt: Date.now(),
+    fs.writeFileSync(wsxyTacticsRunFile, JSON.stringify({
+      schema: WSXY_TACTICS_RUN_SCHEMA, id: Math.max(Date.now(), previous + 1), requestedAt: Date.now(),
       ...(bonds === null ? {} : { bonds }),
       ...(input && typeof input === 'object' && ['apply','release'].includes((input as any).action)
         ? {action:(input as any).action,plan:(input as any).plan,revision:(input as any).revision}:{}),
@@ -99,17 +99,17 @@ function requestWsyxTacticsRun(input?: unknown): boolean {
     return true;
   } catch { return false; }
 }
-function writeWsyxTeammateView(snapshot: unknown, viewingSeat: number | null): void {
+function writeWsxyTeammateView(snapshot: unknown, viewingSeat: number | null): void {
   try {
-    const payload = { schema: WSYX_TEAMMATE_SCHEMA, at: Date.now(), viewingSeat, snapshot };
-    const temp = `${wsyxTeammateFile}.${process.pid}.tmp`;
+    const payload = { schema: WSXY_TEAMMATE_SCHEMA, at: Date.now(), viewingSeat, snapshot };
+    const temp = `${wsxyTeammateFile}.${process.pid}.tmp`;
     fs.writeFileSync(temp, JSON.stringify(payload), 'utf8');
-    try { fs.renameSync(temp, wsyxTeammateFile); }
-    catch { fs.writeFileSync(wsyxTeammateFile, JSON.stringify(payload), 'utf8'); }
+    try { fs.renameSync(temp, wsxyTeammateFile); }
+    catch { fs.writeFileSync(wsxyTeammateFile, JSON.stringify(payload), 'utf8'); }
   } catch {}
 }
 /** While the player is inspecting a teammate, publish that seat's normal SimSnapshot to WYX. */
-function syncWsyxTeammateView(): void {
+function syncWsxyTeammateView(): void {
   try {
     const engine = liveStream?.engine;
     const state = engine?.current;
@@ -119,16 +119,16 @@ function syncWsyxTeammateView(): void {
       snapshot = engine?.buildSimSnapshot({ seat: viewingSeat as number });
     }
     if (snapshot) {
-      wsyxTeammateWasActive = true;
-      writeWsyxTeammateView(snapshot, viewingSeat as number);
-    } else if (wsyxTeammateWasActive) {
-      wsyxTeammateWasActive = false;
-      writeWsyxTeammateView(null, null);
+      wsxyTeammateWasActive = true;
+      writeWsxyTeammateView(snapshot, viewingSeat as number);
+    } else if (wsxyTeammateWasActive) {
+      wsxyTeammateWasActive = false;
+      writeWsxyTeammateView(null, null);
     }
   } catch {
-    if (wsyxTeammateWasActive) {
-      wsyxTeammateWasActive = false;
-      writeWsyxTeammateView(null, null);
+    if (wsxyTeammateWasActive) {
+      wsxyTeammateWasActive = false;
+      writeWsxyTeammateView(null, null);
     }
   }
 }
@@ -137,14 +137,14 @@ let lastWinLogSig = '';
 let liveWorkbench: { open(): void; dispose(): void; apply(plan: string | null, revision: number, layoutSignature?: string): boolean | Promise<boolean> } | null = null;
 async function startLiveWorkbench(): Promise<void> {
   if (isAutomatedShot) return;
-  const root = path.join(appPaths.runtimeRoot, 'vendor', 'wsyx');
+  const root = path.join(appPaths.runtimeRoot, 'vendor', 'wsxy');
   const host = path.join(root, 'src', 'desktop', 'live-host.js');
   const exporter = path.join(root, 'src', 'tactics', 'exporter.cjs');
   const importModule = new Function('url', 'return import(url)') as (url: string) => Promise<any>;
   const { createLiveWorkbench } = await importModule(pathToFileURL(host).href);
   // Live owns the trusted exporter and the worker lifecycle, including direct launches.
-  process.env.WSYX_EXPORT = '1';
-  process.env.WSYX_EXPORT_MODULE = exporter;
+  process.env.WSXY_EXPORT = '1';
+  process.env.WSXY_EXPORT_MODULE = exporter;
   require(exporter).publish(null);
   liveWorkbench = await createLiveWorkbench({
     app, BrowserWindow, dialog, ipcMain,
@@ -529,17 +529,17 @@ function sendLiveStatus(force = false): void {
 }
 
 function publishWysxEngine(engine: LiveEngine | null): void {
-  if (process.env.WSYX_EXPORT === '1' && process.env.WSYX_EXPORT_MODULE) {
-    try { require(process.env.WSYX_EXPORT_MODULE).publish(engine); }
-    catch { process.env.WSYX_EXPORT = '0'; console.warn('WSYX exporter unavailable'); }
+  if (process.env.WSXY_EXPORT === '1' && process.env.WSXY_EXPORT_MODULE) {
+    try { require(process.env.WSXY_EXPORT_MODULE).publish(engine); }
+    catch { process.env.WSXY_EXPORT = '0'; console.warn('WSXY exporter unavailable'); }
   }
 }
 
 function broadcastLive(force = false, full = false): void {
   const { engine } = liveStream;
   liveStream.settle();
-  // WSYX embedded integration: opt-in read-only preparation export for the bundled workbench.
-  // Only the WSYX launcher sets both variables; a normal launch never loads external code.
+  // WSXY embedded integration: opt-in read-only preparation export for the bundled workbench.
+  // Only the WSXY launcher sets both variables; a normal launch never loads external code.
   publishWysxEngine(studioSource === 'replay' && replay.hasRecord() ? replay.engine : live ? engine : null);
   const state = engine.snapshot();
   if (live || studioSource === 'live') {
@@ -1174,23 +1174,23 @@ app.whenReady().then(async () => {
     return prefs;
   });
   ipcMain.handle('workbench:open', () => liveWorkbench?.open());
-  ipcMain.handle('wsyx:tactics:get', () => {
+  ipcMain.handle('wsxy:tactics:get', () => {
     if (studioSource === 'replay' && replay.hasRecord()) {
       // A replay recommendation takes priority over the teammate feed while
       // it is on screen. Clear an old teammate push so WYX follows replay.
-      if (wsyxTeammateWasActive) {
-        wsyxTeammateWasActive = false;
-        writeWsyxTeammateView(null, null);
+      if (wsxyTeammateWasActive) {
+        wsxyTeammateWasActive = false;
+        writeWsxyTeammateView(null, null);
       }
-    } else syncWsyxTeammateView();
-    return readWsyxTactics();
+    } else syncWsxyTeammateView();
+    return readWsxyTactics();
   });
-  ipcMain.handle('wsyx:tactics:apply', (_e, plan: unknown, revision: unknown, layoutSignature: unknown) => {
+  ipcMain.handle('wsxy:tactics:apply', (_e, plan: unknown, revision: unknown, layoutSignature: unknown) => {
     if (!Number.isInteger(revision) || (plan !== null && !['guard','stack','balance','alternative'].includes(String(plan)))) return false;
     if(plan!==null&&(typeof layoutSignature!=='string'||layoutSignature.length>8000))return false;
     return liveWorkbench?.apply(plan===null?null:String(plan),revision as number,typeof layoutSignature==='string'?layoutSignature:undefined) ?? false;
   });
-  ipcMain.handle('wsyx:tactics:run', (_e, input?: unknown) => requestWsyxTacticsRun(input));
+  ipcMain.handle('wsxy:tactics:run', (_e, input?: unknown) => requestWsxyTacticsRun(input));
   ipcMain.handle('overlay:enemy-intel', async (event, id: unknown, round: unknown) => {
     try {
       const { enemyIntel } = require(path.join(appPaths.scriptsDir, 'enemy-intel.cjs'));
@@ -1901,8 +1901,8 @@ app.whenReady().then(async () => {
     refreshStudio();
   });
 
-  // WSYX fork: upstream's online auto-update service, IPC endpoints and timers are removed.
-  // The embedded sidecar is updated only as part of a new WSYX package.
+  // WSXY fork: upstream's online auto-update service, IPC endpoints and timers are removed.
+  // The embedded sidecar is updated only as part of a new WSXY package.
 
   // 初始化热键托管（离线态由 Electron globalShortcut 管理；监听中自动无缝交接给提权 ak-cap.exe RegisterHotKey）
   syncManagedHotkeys();

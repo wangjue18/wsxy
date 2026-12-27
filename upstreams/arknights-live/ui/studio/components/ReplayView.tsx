@@ -11,8 +11,8 @@ import { BanPoolPanel, hasPagerShop3Access } from '@shared/BanPoolWidgets';
 import { AttributionPanel } from './AttributionPanel';
 import { AssistancePanel } from './AssistancePanel';
 import { BoardView, type HoveredEnemyTarget } from './BoardView';
-import { WsyxTacticsWidget } from '../../overlay/widgets/WsyxTacticsWidget';
-import type { WsyxTacticsState } from '@shared/wsyx-tactics';
+import { WsxyTacticsWidget } from '../../overlay/widgets/WsxyTacticsWidget';
+import type { WsxyTacticsState } from '@shared/wsxy-tactics';
 
 interface Props {
   assetsBase: string;
@@ -49,8 +49,8 @@ interface Props {
   onSeekAt: (abs: number) => void;
   onSimRun: (req?: { seat?: number; targetRound?: number; force?: boolean }) => void;
   onSimSetView: (req: { seat?: number | null; futureRound?: number | null; run?: boolean }) => void;
-  wsyxTactics?: WsyxTacticsState | null;
-  onWsyxRun?: (bonds?: string[]) => void;
+  wsxyTactics?: WsxyTacticsState | null;
+  onWsxyRun?: (bonds?: string[]) => void;
 }
 
 type RightTab = 'enemy' | 'attr' | 'assist' | 'logs' | 'packets';
@@ -164,8 +164,8 @@ export function ReplayView(props: Props) {
     onSeekAt,
     onSimRun,
     onSimSetView,
-    wsyxTactics,
-    onWsyxRun,
+    wsxyTactics,
+    onWsxyRun,
   } = props;
 
   const isLiveView = listening && viewSource === 'live';
@@ -874,13 +874,13 @@ export function ReplayView(props: Props) {
             {/* Tab 1: 敌情与推演（Boss 回合顶栏由 Boss 战伤害面板取代战前推演） */}
             {effectiveTab === 'enemy' && (
               <>
-                {state && wsyxTactics && (
-                  <div class="st-wsyx-replay" data-wsyx-replay>
-                    <WsyxTacticsWidget
+                {state && wsxyTactics && (
+                  <div class="st-wsxy-replay" data-wsxy-replay>
+                    <WsxyTacticsWidget
                       state={state}
-                      tactics={wsyxTactics}
+                      tactics={wsxyTactics}
                       assetsBase={assetsBase}
-                      onRerun={onWsyxRun ?? (() => {})}
+                      onRerun={onWsxyRun ?? (() => {})}
                     />
                   </div>
                 )}

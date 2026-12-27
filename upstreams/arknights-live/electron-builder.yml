@@ -32,8 +32,8 @@ files:
   - "!release/**"
 
 extraResources:
-  - from: vendor/wsyx
-    to: vendor/wsyx
+  - from: vendor/wsxy
+    to: vendor/wsxy
   - from: bin/ak-cap.exe
     to: bin/ak-cap.exe
   - from: bin/ak-win.exe
@@ -50,7 +50,7 @@ extraResources:
     to: scripts/enemy-intel.cjs
   - from: scripts/sim-spec-builder.mjs
     to: scripts/sim-spec-builder.mjs
-  # WSYX embedded integration: the offline boss review script resolves dist/, data/,
+  # WSXY embedded integration: the offline boss review script resolves dist/, data/,
   # scripts/ and vendor/ relative to the packaged resources directory.
   - from: scripts/validate-boss-sim.mjs
     to: scripts/validate-boss-sim.mjs
@@ -61,7 +61,7 @@ extraResources:
   - from: data
     to: data
   # Pin the resources/ subtree to CommonJS so the copied engine stays loadable no matter
-  # where WSYX itself is extracted (even inside another "type": "module" project).
+  # where WSXY itself is extracted (even inside another "type": "module" project).
   - from: packaging/resources-package.json
     to: package.json
   - from: vendor/stronghold-sim

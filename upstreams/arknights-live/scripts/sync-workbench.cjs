@@ -3,7 +3,7 @@ const {existsSync,cpSync,mkdirSync,writeFileSync}=require('node:fs');
 const {resolve,join}=require('node:path');
 function syncWorkbench() {
   const root=resolve(__dirname,'../../..');
-  const target=resolve(__dirname,'../vendor/wsyx');
+  const target=resolve(__dirname,'../vendor/wsxy');
   if(!existsSync(join(root,'src/desktop/live-host.js'))) {
     if(existsSync(join(target,'src/desktop/live-host.js')))return;
     throw Error('Live workbench sources are missing');

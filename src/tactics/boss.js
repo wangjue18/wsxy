@@ -25,7 +25,7 @@ export async function simulateBoss(paths,file,sourceId,signal) {
       throw Error('回放文件已变化，请重新打开');
   }
   await check();
-  const dir=await mkdtemp(join(tmpdir(),'wsyx-boss-'));
+  const dir=await mkdtemp(join(tmpdir(),'wsxy-boss-'));
   try {
     const out=join(dir,'report.json');
     // The records argument accepts one file. Never scan the user's records directory.

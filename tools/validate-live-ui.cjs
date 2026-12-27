@@ -8,14 +8,14 @@ const live=path.resolve(__dirname,'../upstreams/arknights-live');
 const out=process.argv[2];
 if(!out)throw Error('用法 node tools/validate-live-ui.cjs <报告目录>');
 fs.mkdirSync(out,{recursive:true});
-const bundle=buildSync({stdin:{contents:"import{render,h}from'preact';import{WsyxTacticsWidget}from'./ui/overlay/widgets/WsyxTacticsWidget';window.draw=p=>render(h(WsyxTacticsWidget,{...p,assetsBase:'',onRerun(){}}),document.getElementById('root'));",resolveDir:live},
+const bundle=buildSync({stdin:{contents:"import{render,h}from'preact';import{WsxyTacticsWidget}from'./ui/overlay/widgets/WsxyTacticsWidget';window.draw=p=>render(h(WsxyTacticsWidget,{...p,assetsBase:'',onRerun(){}}),document.getElementById('root'));",resolveDir:live},
   bundle:true,write:false,format:'iife',jsx:'automatic',jsxImportSource:'preact',tsconfig:path.join(live,'tsconfig.ui.json')}).outputFiles[0].text;
 const unit={uid:1,name:'测试干员',x:2,y:2,dir:0};
 const score={leaks:0,layers:4,worst:0,clear:1,byBond:{A:4},board:[unit],changes:0};
 const result={mapName:'地图',count:2,evaluated:4,seeds:4,provisional:true,targetRound:null,same:true,
   assumptions:[],original:score,plans:[{...score,key:'guard',label:'保血'}],bondNames:{A:'盟约'},tiles:[],summons:[]};
 const initial=()=>({state:{round:5,mySeat:1,phase:'prep',board:[{id:1,x:2,y:2,dn:0}],bench:[]},
-  tactics:{schema:'wsyx.overlay-tactics/1',round:5,seat:1,follow:true,revision:7,status:'running',
+  tactics:{schema:'wsxy.overlay-tactics/1',round:5,seat:1,follow:true,revision:7,status:'running',
     boardSignature:'1:2:2:0',progress:{done:4,limit:32,seeds:4},result}});
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||
@@ -30,9 +30,9 @@ const initial=()=>({state:{round:5,mySeat:1,phase:'prep',board:[{id:1,x:2,y:2,dn
    await page.goto('http://validation.local/');
    await page.addStyleTag({path:path.join(live,'ui/shared/theme.css')});
    await page.addStyleTag({path:path.join(live,'ui/overlay/overlay.css')});
-   await page.addStyleTag({path:path.join(live,'ui/shared/wsyx-tactics.css')});
+   await page.addStyleTag({path:path.join(live,'ui/shared/wsxy-tactics.css')});
    await page.addScriptTag({content:bundle});
-   await page.evaluate(()=>{window.requests=[];window.overlayApi={wsyxTacticsApply:(...args)=>{
+   await page.evaluate(()=>{window.requests=[];window.overlayApi={wsxyTacticsApply:(...args)=>{
      requests.push(args);return new Promise(resolve=>{window.confirmApplication=resolve;});}};});
    const props=initial();
    await page.evaluate(p=>draw(p),props);

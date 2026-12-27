@@ -1,6 +1,6 @@
 import { LiveLayers } from '@shared/SimInsights';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import type { SimViewState, ViewState, WidgetLayoutSpec, WsyxTacticsState } from '@shared/types';
+import type { SimViewState, ViewState, WidgetLayoutSpec, WsxyTacticsState } from '@shared/types';
 import { enemyIconUrl, handleEnemyIconError, shortEnemyFallbackLabel } from '@shared/enemy-icon';
 import {
   computeWavePlanSig,
@@ -9,7 +9,7 @@ import {
   syncEnemyExpandState,
   toggleEnemyExpandState,
 } from '@shared/enemy-expand';
-import { WsyxWaveIntel } from './WsyxWaveIntel';
+import { WsxyWaveIntel } from './WsxyWaveIntel';
 import { enemyData, type HoveredEnemyTarget } from '@shared/enemy-intel';
 
 interface Props {
@@ -18,7 +18,7 @@ interface Props {
   spec: WidgetLayoutSpec;
   state: ViewState;
   sim: SimViewState | null;
-  tactics?: WsyxTacticsState | null;
+  tactics?: WsxyTacticsState | null;
   assetsBase: string;
   unlocked: boolean;
   hovered: HoveredEnemyTarget | null;
@@ -278,7 +278,7 @@ export function EnemyWidget({
           )
         )}
         {renderCurrentStrip()}
-        <WsyxWaveIntel state={state} tactics={tactics ?? null} combat />
+        <WsxyWaveIntel state={state} tactics={tactics ?? null} combat />
       </div>
     );
   }

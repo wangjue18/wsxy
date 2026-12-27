@@ -13,9 +13,9 @@ import { layout,loadRuntime,makeContext,analyze,verify,replayEngine } from '../s
 import { createRoundLayerEvaluator } from '../src/tactics/round-layers.js';
 import { timeline } from '../src/tactics/replay.js';
 
-// Opt-in. WSYX_TEST_LIVE may point to the built vendored fork or an extracted packaged arknights-live.exe.
+// Opt-in. WSXY_TEST_LIVE may point to the built vendored fork or an extracted packaged arknights-live.exe.
 // The anonymous fixtures ship inside the vendored fork source and are never copied into the package.
-const root=process.env.WSYX_TEST_LIVE;
+const root=process.env.WSXY_TEST_LIVE;
 const fixtures=fileURLToPath(new URL('../upstreams/arknights-live/',import.meta.url));
 test('Live v0.3.1 single and multi preparation views, pre-use predictions and battle simulation',
   {skip:!root,timeout:300000},async t=>{

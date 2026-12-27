@@ -29,8 +29,8 @@ test('Live owns its workbench, follows without a window and validates IPC sender
    location:root,stateDirectory:root,SessionClass:Session};
  let host;
  try{
-  await mkdir(join(root,'wsyx','workspace'),{recursive:true});
-  await writeFile(join(root,'wsyx','workspace','state.json'),JSON.stringify({schema:1,records:[],paths:{},groups:{old:{label:'old',ids:[]}}}));
+  await mkdir(join(root,'wsxy','workspace'),{recursive:true});
+  await writeFile(join(root,'wsxy','workspace','state.json'),JSON.stringify({schema:1,records:[],paths:{},groups:{old:{label:'old',ids:[]}}}));
   host=await createLiveWorkbench(deps);
   assert.equal(windows.length,0);
   assert.equal(host.session.opens.length,1);
@@ -46,7 +46,7 @@ test('Live owns its workbench, follows without a window and validates IPC sender
   host.session.publish({type:'view',revision:1,round:3,seat:1,gameVersion:'V3_1_1',profile:'normal',
     ctx:{bondNames:{}},board:[],locked:[],targetBonds:[]});
   await writeFile(join(root,'overlay-tactics-run.json'),JSON.stringify({
-    schema:'wsyx.overlay-tactics-run/1',id:101,bonds:['yanShip']}));
+    schema:'wsxy.overlay-tactics-run/1',id:101,bonds:['yanShip']}));
   const deadline=Date.now()+900;
   while(!host.session.last&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(host.session.last?.type,'run');

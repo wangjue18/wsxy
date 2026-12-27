@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Build the vendored StrongholdAssistant v1.5.0 fork into a self-contained sidecar.
-// Prerequisites: Windows x64, Node.js 22+, .NET 8 SDK (set WSYX_DOTNET to dotnet.exe if not on PATH).
+// Prerequisites: Windows x64, Node.js 22+, .NET 8 SDK (set WSXY_DOTNET to dotnet.exe if not on PATH).
 // Usage: npm run build:stronghold [-- --reinstall] [-- --skip-restore]
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -42,7 +42,7 @@ if (!existsSync(npmCli)) fail('未找到 npm-cli.js，请确认通过项目安�
 const npm = (args, options = {}) => run(process.execPath, [npmCli, ...args], options);
 
 function findDotnet() {
-  const candidates = [process.env.WSYX_DOTNET, process.env.DOTNET_ROOT && join(process.env.DOTNET_ROOT, 'dotnet.exe'),
+  const candidates = [process.env.WSXY_DOTNET, process.env.DOTNET_ROOT && join(process.env.DOTNET_ROOT, 'dotnet.exe'),
     join(process.env.ProgramFiles || 'C:\\Program Files', 'dotnet', 'dotnet.exe'),
     join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'dotnet', 'dotnet.exe')].filter(Boolean);
   const onPath = spawnSync('where', ['dotnet.exe'], { encoding: 'utf8', windowsHide: true });
@@ -55,7 +55,7 @@ function findDotnet() {
   return null;
 }
 const dotnet = findDotnet();
-if (!dotnet) fail('未找到 .NET SDK。请安装 .NET 8 SDK，或用 WSYX_DOTNET 指向已安装 SDK 的 dotnet.exe');
+if (!dotnet) fail('未找到 .NET SDK。请安装 .NET 8 SDK，或用 WSXY_DOTNET 指向已安装 SDK 的 dotnet.exe');
 const dotnetDir = dirname(dotnet);
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') env[key] = [dotnetDir, dirname(process.execPath), env[key]].join(';');

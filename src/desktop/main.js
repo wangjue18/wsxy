@@ -52,9 +52,9 @@ if(!gotInstanceLock){
 }
 const MAX_BYTES=64*1024*1024;
 // 局内悬浮窗桥：Arknights Live 只读取这一份小快照，不反向修改推演状态。
-// 共用 WSYX 的 ~/.wsyx 状态目录，重算请求通过同目录的 request 文件发回本进程。
-const overlayFile=join(homedir(),'.wsyx','overlay-tactics.json');
-const overlayRunFile=join(homedir(),'.wsyx','overlay-tactics-run.json');
+// 共用 WSXY 的 ~/.wsxy 状态目录，重算请求通过同目录的 request 文件发回本进程。
+const overlayFile=join(homedir(),'.wsxy','overlay-tactics.json');
+const overlayRunFile=join(homedir(),'.wsxy','overlay-tactics-run.json');
 let overlayState=null,overlayRequestId=0;
 try {
   const seen=JSON.parse(readFileSync(overlayRunFile,'utf8'));
@@ -85,14 +85,14 @@ app.whenReady().then(()=>{
   publishOverlay({type:'opening',follow:false});
   store=new Store(join(app.getPath('userData'),'workspace'));
   win=new BrowserWindow({width:1200,height:820,minWidth:760,minHeight:540,show:!startedWithAutoFollow,
-    title:'WSYX · 作战工作台',backgroundColor:'#101722',
+    title:'WSXY · 作战工作台',backgroundColor:'#101722',
     webPreferences:{preload:join(root,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());
   handler('state',async()=>({plugins:registry.list(),embedded:embeddedModules(),packaged:app.isPackaged,...await store.read()}));
   handler('choose-exe',async id=>{
     const p=registry.get(id);
-    if(embeddedUpstream(id)) throw Error(p.name+' 已内置于 WSYX，无需选择外部程序');
+    if(embeddedUpstream(id)) throw Error(p.name+' 已内置于 WSXY，无需选择外部程序');
     if(process.platform!=='win32') throw Error('此模块的上游发行版需要 Windows');
     const chosen=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});
     if(chosen.canceled) return false;
@@ -104,10 +104,10 @@ app.whenReady().then(()=>{
     const p=registry.get(id);
     const bundled=embeddedUpstream(id);
     if(bundled){
-      if(!bundled.appExe) throw Error('内置 '+p.name+' 程序尚未完整构建，请重新安装 WSYX 或运行 npm run build:'+(id==='arknights-live'?'live':'stronghold'));
+      if(!bundled.appExe) throw Error('内置 '+p.name+' 程序尚未完整构建，请重新安装 WSXY 或运行 npm run build:'+(id==='arknights-live'?'live':'stronghold'));
       const env={...process.env};
       delete env.ELECTRON_RUN_AS_NODE;
-      if(id==='arknights-live'){ env.WSYX_EXPORT='1'; env.WSYX_EXPORT_MODULE=exporterPath; }
+      if(id==='arknights-live'){ env.WSXY_EXPORT='1'; env.WSXY_EXPORT_MODULE=exporterPath; }
       await new Promise((resolve,reject)=>{
         const child=spawn(bundled.appExe,[],{cwd:dirname(bundled.appExe),env,shell:false,detached:true,stdio:'ignore',windowsHide:false});
         child.once('error',reject);child.once('spawn',()=>{child.unref();resolve();});
@@ -166,7 +166,7 @@ app.whenReady().then(()=>{
     if (type!=='open' && type!=='follow') return session.command(type,data);
     const location=resolveLiveLocation({configured:(await store.read()).paths['arknights-live'],isPackaged:app.isPackaged});
     if (!location) throw Error(app.isPackaged
-      ? '内置 Arknights Live 推演引擎缺失，请重新安装 WSYX'
+      ? '内置 Arknights Live 推演引擎缺失，请重新安装 WSXY'
       : '内置 Live 引擎尚未构建（请运行 npm run build:live），也未配置外部 arknights-live.exe');
     if (type==='follow') return session.open(location,null,true);
     const picked=await dialog.showOpenDialog(win,{properties:['openFile'],

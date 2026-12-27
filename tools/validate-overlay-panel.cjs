@@ -14,7 +14,7 @@ window.normalizePrefs=normalizeOverlayPreferences;window.mount=()=>render(h(Over
  let state,snapshot;for(const f of frames){engine.push(f);if(engine.current.round===8&&engine.current.phase==='prep'){state=structuredClone(engine.snapshot());snapshot=engine.buildSimSnapshot()}else if(state&&engine.current.phase==='battle')break;}
  const board=snapshot.board.map(({uid,name,x,y,dir})=>({uid,name,x,y,dir}));
  const score={board,leaks:0,layers:5,worst:0,clear:1,byBond:{A:5},changes:0};
- const tactics={schema:'wsyx.overlay-tactics/1',revision:1,follow:true,status:'ready',round:8,seat:state.mySeat,boardSignature:boardSignature(board),
+ const tactics={schema:'wsxy.overlay-tactics/1',revision:1,follow:true,status:'ready',round:8,seat:state.mySeat,boardSignature:boardSignature(board),
  result:{mapName:'公开样例',count:2,evaluated:8,seeds:12,same:true,original:score,plans:[{...score,key:'guard',label:'保血'}],bondNames:{A:'盟约'},tiles:[],summons:[],assumptions:[]},
  intel:{waves:[],shop:[{i:0,n:'测试装备',kind:'item',p:2}],equipmentCatalog:[{name:'测试装备',tier:1}],equipmentSources:[]}};
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||(fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined)}),reports=[];
@@ -29,11 +29,11 @@ window.normalizePrefs=normalizeOverlayPreferences;window.mount=()=>render(h(Over
  getPreferences:async()=>prefs||normalizePrefs({}),routeData:async()=>null,terrainMap:async()=>null,
  ready:async()=>{prefs=prefs||normalizePrefs({});callbacks.frame({state:fixture,listening:true});callbacks.status(window.panelStatus);callbacks.prefs(prefs)},
  setPreferences:async p=>{prefs=normalizePrefs({...prefs,...p},prefs);localStorage.setItem('prefs',JSON.stringify(prefs));callbacks.prefs?.(prefs);calls.push(p);return prefs},
- wsyxTactics:async()=>window.tactics,wsyxTacticsRun:async()=>{},wsyxTacticsApply:async()=>true,setHoverInteractive:async on=>{window.lastHover=on},setDrawerOpen:async()=>{},openModal:async()=>{},
+ wsxyTactics:async()=>window.tactics,wsxyTacticsRun:async()=>{},wsxyTacticsApply:async()=>true,setHoverInteractive:async on=>{window.lastHover=on},setDrawerOpen:async()=>{},openModal:async()=>{},
  toggleUnlock:async()=>{window.panelStatus={...window.panelStatus,unlocked:!window.panelStatus.unlocked};callbacks.status(window.panelStatus)},setCalibrating:async on=>{window.panelStatus={...window.panelStatus,calibrating:on};callbacks.status(window.panelStatus)},
  enemyIntel:async()=>({hpKind:'unit',hp:1000,attack:100,defense:50,resistance:10,speed:1,interval:2,range:1,weight:1,tilesPerSecond:1,mechanics:['测试机制'],immune:[],source:'base',attackType:'物理',flying:false})};
  },{state,tactics});
- const mount=async()=>{await page.goto('http://panel.local/');for(const f of ['ui/shared/theme.css','ui/overlay/overlay.css','ui/shared/wsyx-tactics.css'])await page.addStyleTag({path:path.join(live,f)});for(const f of built.outputFiles.filter(f=>f.path.endsWith('.css')))await page.addStyleTag({content:f.text});await page.addScriptTag({content:built.outputFiles.find(f=>f.path.endsWith('.js')).text});await page.evaluate(()=>mount())};
+ const mount=async()=>{await page.goto('http://panel.local/');for(const f of ['ui/shared/theme.css','ui/overlay/overlay.css','ui/shared/wsxy-tactics.css'])await page.addStyleTag({path:path.join(live,f)});for(const f of built.outputFiles.filter(f=>f.path.endsWith('.css')))await page.addStyleTag({content:f.text});await page.addScriptTag({content:built.outputFiles.find(f=>f.path.endsWith('.js')).text});await page.evaluate(()=>mount())};
  await mount();const panel=page.getByRole('region',{name:'战局助手'});await panel.getByRole('button',{name:'收起 ▴',exact:true}).waitFor();
  assert.equal(await page.locator('.ov-top-bar-root:not(.is-embedded)').count(),0);
  const rect=await panel.boundingBox();assert.ok(rect.x<width*.1&&rect.y<height*.05&&rect.y+rect.height<height);

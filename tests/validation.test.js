@@ -70,8 +70,8 @@ test('Boss timeouts are never reported as kills and real damage keeps its source
 });
 
 test('sample observers cannot change a Live prediction or its input',
-  {skip:!process.env.WSYX_TEST_LIVE},async()=>{
-  const paths=layout(process.env.WSYX_TEST_LIVE);
+  {skip:!process.env.WSXY_TEST_LIVE},async()=>{
+  const paths=layout(process.env.WSXY_TEST_LIVE);
   const file=fileURLToPath(new URL('../upstreams/arknights-live/scripts/fixtures/records/fixture-v3_1_1-single-full.jsonl',import.meta.url));
   const input=replayValidationInputs(paths,file)[0],original=structuredClone(input.entry.snapshot);
   const rt=await loadRuntime(paths,input.entry.gameVersion);

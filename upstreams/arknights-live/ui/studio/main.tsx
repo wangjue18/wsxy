@@ -2,7 +2,7 @@ import { render } from 'preact';
 import '@shared/theme.css';
 import './studio.css';
 import './replay.css';
-import '@shared/wsyx-tactics.css';
+import '@shared/wsxy-tactics.css';
 import { StudioApp } from './StudioApp';
 
 const root = document.getElementById('root');

@@ -28,7 +28,7 @@ export class Session {
     }
     this.close();
     const child=this.child=fork(workerPath,[],{
-      env:{...process.env,...(this.stateDirectory?{WSYX_STATE_DIR:this.stateDirectory}:{}),ELECTRON_RUN_AS_NODE:'1'},execArgv:[],
+      env:{...process.env,...(this.stateDirectory?{WSXY_STATE_DIR:this.stateDirectory}:{}),ELECTRON_RUN_AS_NODE:'1'},execArgv:[],
       stdio:['ignore','ignore','ignore','ipc'],windowsHide:true
     });
     const end=message=>{

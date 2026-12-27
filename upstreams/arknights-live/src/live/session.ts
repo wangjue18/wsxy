@@ -367,7 +367,7 @@ export class LiveSession extends EventEmitter {
       throw new Error('缺少 Npcap 驱动：请前往 https://npcap.com/ 下载并安装官方 Npcap，或将抓包模式切换为「Windows 原生（免 Npcap）」');
     }
     if (reqBackend === 'windivert' && !hasWindivert) {
-      throw new Error('缺少 WinDivert 运行时（bin/WinDivert.dll 与 WinDivert64.sys），请重新安装 WSYX 或改用其他抓包方式');
+      throw new Error('缺少 WinDivert 运行时（bin/WinDivert.dll 与 WinDivert64.sys），请重新安装 WSXY 或改用其他抓包方式');
     }
     if (reqBackend === 'auto' && !hasNpcap && !hasEtw) {
       throw new Error('缺少 Npcap 驱动且系统原生抓包不可用：请前往 https://npcap.com/ 下载并安装官方 Npcap（约 1 MB，无需安装 Wireshark；装完重启一次）');

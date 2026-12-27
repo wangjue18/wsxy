@@ -1,4 +1,4 @@
-// Locates the trusted upstream components shipped inside WSYX.
+// Locates the trusted upstream components shipped inside WSXY.
 // Packaged builds never fall back to user-selected executables or environment paths.
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -93,7 +93,7 @@ export function embeddedModules(options = {}) {
 
 export function resolveLiveLocation({ configured, env = process.env, isPackaged = false, embedded = embeddedLive() } = {}) {
   // Development-only override for comparing against another local Live checkout.
-  if (!isPackaged && env?.WSYX_LIVE_ROOT) return env.WSYX_LIVE_ROOT;
+  if (!isPackaged && env?.WSXY_LIVE_ROOT) return env.WSXY_LIVE_ROOT;
   if (embedded?.location) return embedded.location;
   if (isPackaged) return null;
   return configured || null;

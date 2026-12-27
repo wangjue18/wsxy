@@ -28,13 +28,13 @@ import type {
   ViewState,
   WidgetAnchor,
   WidgetId,
-  WsyxTacticsState,
+  WsxyTacticsState,
 } from '@shared/types';
 import { BoardProjectionLayer } from './widgets/BoardProjectionLayer';
 import { readEnemyTarget, type HoveredEnemyTarget } from '@shared/enemy-intel';
 import { EnemyDetails } from './widgets/EnemyDetails';
 import { EnemyWidget } from './widgets/EnemyWidget';
-import { WsyxTacticsWidget } from './widgets/WsyxTacticsWidget';
+import { WsxyTacticsWidget } from './widgets/WsxyTacticsWidget';
 import { BossPredictWidget } from './widgets/BossPredictWidget';
 import { BossDamageBarWidget } from './widgets/BossDamageBarWidget';
 import { BanPoolWidget } from './widgets/BanPoolWidget';
@@ -84,7 +84,7 @@ export function OverlayApp() {
   const [listening, setListening] = useState(false);
   const [livePhase, setLivePhase] = useState<LiveStatus['phase'] | null>(null);
   const [sim, setSim] = useState<SimViewState | null>(null);
-  const [wsyxTactics, setWsyxTactics] = useState<WsyxTacticsState | null>(null);
+  const [wsxyTactics, setWsxyTactics] = useState<WsxyTacticsState | null>(null);
   const [prefs, setPrefs] = useState<OverlayPreferences>(DEFAULT_OVERLAY_PREFERENCES);
   const panelPrefsRef=useRef(prefs);panelPrefsRef.current=prefs;
   const setPanelCollapsed=(panelCollapsed:boolean)=>{
@@ -430,15 +430,15 @@ export function OverlayApp() {
     };
   }, [api]);
 
-  // WSYX 作战工作台以本机小型状态文件发布摆位推演；与 WSYX 仿真进程解耦，每 500 ms 刷新。
+  // WSXY 作战工作台以本机小型状态文件发布摆位推演；与 WSXY 仿真进程解耦，每 500 ms 刷新。
   useEffect(() => {
-    const get = api?.wsyxTactics;
+    const get = api?.wsxyTactics;
     if (!get) return;
     let alive = true;
     const load = async () => {
       try {
         const next = await get();
-        if (alive) setWsyxTactics(next);
+        if (alive) setWsxyTactics(next);
       } catch { /* 文件尚未生成或正在原子替换：下一轮再读 */ }
     };
     void load();
@@ -843,9 +843,9 @@ export function OverlayApp() {
             void api?.resetLayout();
           }}
           onRerunSim={() => {
-            void api?.wsyxTacticsRun();
+            void api?.wsxyTacticsRun();
           }}
-          tacticsRunning={wsyxTactics?.status === 'running' || wsyxTactics?.status === 'loading'}
+          tacticsRunning={wsxyTactics?.status === 'running' || wsxyTactics?.status === 'loading'}
         />
   ) : null;
 
@@ -886,14 +886,14 @@ export function OverlayApp() {
           <UnifiedLivePanel collapsed={prefs.panelCollapsed??false} editing={status.unlocked||status.calibrating}
             round={state?.round} onCollapsed={setPanelCollapsed} onContentScroll={()=>setHoveredEnemy(null)} controls={panelControls}>
             {state ? <>
-              {phase==='prep' && <WsyxTacticsWidget state={state} tactics={wsyxTactics} assetsBase={assetsBase}
+              {phase==='prep' && <WsxyTacticsWidget state={state} tactics={wsxyTactics} assetsBase={assetsBase}
                 showTactics={prefs.panelSections?.tactics!==false&&layout.sim.visible}
                 showEquipment={prefs.panelSections?.equipment!==false}
                 showShop={prefs.panelSections?.shop!==false}
-                onRerun={bonds=>{void api?.wsyxTacticsRun(bonds?{bonds}:undefined);}}
+                onRerun={bonds=>{void api?.wsxyTacticsRun(bonds?{bonds}:undefined);}}
                 onOpenDetail={()=>setActiveModal('sim')} />}
               {layout.enemy.visible && prefs.panelSections?.enemy!==false && <div ref={enemyWidgetRef}>
-                <EnemyWidget sim={sim} tactics={wsyxTactics} spec={layout.enemy} state={state}
+                <EnemyWidget sim={sim} tactics={wsxyTactics} spec={layout.enemy} state={state}
                   showStacks={prefs.panelSections?.stacks!==false} showAssistance={prefs.panelSections?.assistance!==false}
                   assetsBase={assetsBase} unlocked={status.unlocked} hovered={hoveredEnemy}
                   toggleSignal={waveToggleSeq} onHoverEnemy={setHoveredEnemy} />
@@ -993,12 +993,12 @@ export function OverlayApp() {
           <QuickModalLayer
             tab={modalTab}
             state={state}
-            tactics={wsyxTactics}
+            tactics={wsxyTactics}
             assetsBase={assetsBase}
             onSelectTab={(t) => setActiveModal(t)}
             onClose={() => setActiveModal(null)}
             onRerunSim={bonds => {
-              void api?.wsyxTacticsRun(bonds ? { bonds } : undefined);
+              void api?.wsxyTacticsRun(bonds ? { bonds } : undefined);
             }}
           />
         </>

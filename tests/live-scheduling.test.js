@@ -10,12 +10,12 @@ import {layout} from '../src/tactics/runtime.js';
 
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 test('live bursts start one search, shops only refresh intel, manual/cancel bypass the auto queue',
-  {skip:!process.env.WSYX_TEST_LIVE,timeout:60000},async()=>{
-  const dir=await mkdtemp(join(tmpdir(),'live-scheduling-')),feedDir=join(dir,'.wsyx');await mkdir(feedDir);
-  const rows=timeline(layout(process.env.WSYX_TEST_LIVE),resolve('upstreams/arknights-live/scripts/fixtures/records/fixture-v3_1_1-multi-full.jsonl'));
+  {skip:!process.env.WSXY_TEST_LIVE,timeout:60000},async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'live-scheduling-')),feedDir=join(dir,'.wsxy');await mkdir(feedDir);
+  const rows=timeline(layout(process.env.WSXY_TEST_LIVE),resolve('upstreams/arknights-live/scripts/fixtures/records/fixture-v3_1_1-multi-full.jsonl'));
   const round=n=>structuredClone(rows.find(r=>!r.effect&&r.entry.round===n).entry);
   let entry=round(1);const events=[];
-  const beat=()=>{const file=join(feedDir,'current.json');writeFileSync(file+'.tmp',JSON.stringify({schema:'wsyx.feed/1',at:Date.now(),session:1,entry}));renameSync(file+'.tmp',file);};
+  const beat=()=>{const file=join(feedDir,'current.json');writeFileSync(file+'.tmp',JSON.stringify({schema:'wsxy.feed/1',at:Date.now(),session:1,entry}));renameSync(file+'.tmp',file);};
   beat();const heartbeat=setInterval(beat,100);
   const session=new Session(event=>events.push(event),{stateDirectory:feedDir});
   const waitFor=async predicate=>{
@@ -25,7 +25,7 @@ test('live bursts start one search, shops only refresh intel, manual/cancel bypa
   };
   const starts=from=>events.filter(e=>e.type==='progress'&&e.done===0&&e.revision>=from);
   try {
-    await session.open(resolve(process.env.WSYX_TEST_LIVE),null,true);
+    await session.open(resolve(process.env.WSXY_TEST_LIVE),null,true);
     const first=await waitFor(e=>e.type==='partial');
     const originalStarts=starts(first.revision).length;
     entry.shop=[{i:0,n:'测试装备',kind:'item',p:2}];entry.gold--;

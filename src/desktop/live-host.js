@@ -10,10 +10,10 @@ import {Store} from '../core/store.js';
 import {nextOverlay,OVERLAY_RUN_SCHEMA} from '../tactics/overlay-live.js';
 import {DEFAULT_PROFILE} from '../tactics/placement.js';
 
-export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,location,logger=console,SessionClass=Session,stateDirectory=join(homedir(),'.wsyx')}) {
+export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,location,logger=console,SessionClass=Session,stateDirectory=join(homedir(),'.wsxy')}) {
   const root=dirname(fileURLToPath(import.meta.url));
   const store=new Store(join(app.getPath('userData'),'workbench'));
-  const legacy=new Store(join(app.getPath('appData'),'wsyx','workspace'));
+  const legacy=new Store(join(app.getPath('appData'),'wsxy','workspace'));
   if(!existsSync(store.file)&&existsSync(legacy.file)){
     try {
       await legacy.read(); // Validate the old schema before preserving a copy.

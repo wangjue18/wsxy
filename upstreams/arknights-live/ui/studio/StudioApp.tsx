@@ -17,7 +17,7 @@ import type {
   TerrainBundle,
 } from './types';
 import type { RoundMark, Step } from '../../src/engine/engine';
-import type { WsyxTacticsState } from '@shared/wsyx-tactics';
+import type { WsxyTacticsState } from '@shared/wsxy-tactics';
 import type { SimPreferences } from '../../src/main/sim-service';
 import type { VideoPreferences } from '../../src/live/video-prefs';
 import { Career } from './career/Career';
@@ -109,7 +109,7 @@ export function StudioApp() {
   const [live, setLive] = useState<LiveStatus | null>(null);
 
   const [sim, setSim] = useState<SimViewState | null>(null);
-  const [wsyxTactics, setWsyxTactics] = useState<WsyxTacticsState | null>(null);
+  const [wsxyTactics, setWsxyTactics] = useState<WsxyTacticsState | null>(null);
   const [simPrefs, setSimPrefs] = useState<SimPreferences | null>(null);
   const [videoPrefs, setVideoPrefs] = useState<VideoPreferences | null>(null);
   const [overlayStatus, setOverlayStatus] = useState<OverlayRuntimeStatus | null>(null);
@@ -284,14 +284,14 @@ export function StudioApp() {
   // 回放时 Live 会把当前回放引擎导出给 WYSX；WYSX 仍用同一个摆位搜索，
   // 通过现有只读 overlay-tactics.json 返回推荐。这里只做轮询，不复制算法。
   useEffect(() => {
-    if (mode !== 'replay' || viewSource !== 'replay' || !api?.wsyxTacticsGet) {
-      setWsyxTactics(null);
+    if (mode !== 'replay' || viewSource !== 'replay' || !api?.wsxyTacticsGet) {
+      setWsxyTactics(null);
       return;
     }
     let alive = true;
     const pull = () => {
-      void api.wsyxTacticsGet!().then((next) => {
-        if (alive) setWsyxTactics(next ?? null);
+      void api.wsxyTacticsGet!().then((next) => {
+        if (alive) setWsxyTactics(next ?? null);
       }).catch(() => {});
     };
     pull();
@@ -528,7 +528,7 @@ export function StudioApp() {
                 marks={marks}
                 listening={listening}
                 sim={sim}
-                wsyxTactics={wsyxTactics}
+                wsxyTactics={wsxyTactics}
                 terrainBundle={terrainBundle}
                 routeData={routeData}
                 devMode={effectiveDevMode}
@@ -549,7 +549,7 @@ export function StudioApp() {
                 onSeekAt={(abs) => void api?.seekAt(abs)}
                 onSimRun={(req) => void api?.simRun(req)}
                 onSimSetView={(req) => void api?.simSetView(req)}
-                onWsyxRun={(bonds) => void api?.wsyxTacticsRun?.(bonds ? { bonds } : undefined)}
+                onWsxyRun={(bonds) => void api?.wsxyTacticsRun?.(bonds ? { bonds } : undefined)}
               />
             )
           }

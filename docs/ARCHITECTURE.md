@@ -2,9 +2,9 @@
 
 词条使用固定网格与恒定字重，组件内以 revision 生命周期保存首次选项顺序。操作与提示行独立，防止换行挤动选项。详情弹窗高度固定、预留滚动条空间，加载与完成使用同一容器。推荐使用三列固定标签；overlay-live 保留三目标并以 sameAs 表示同摆位关系，展示层不再对目标入口去重，底层候选去重与评分不变。
 
-WsyxTacticsWidget 与 WsyxTacticsDetail 在结果分支外共用 BondControls/EffectiveBonds。草稿按 revision 隔离，以提交前的服务端选择为基准；逐项点击只修改草稿，“按所选重算”显式调用重算接口。服务端确认已提交目标时保留确认期间产生的新修改。PlanView 继续使用结果自己的 targetBonds 计算显示分数。
+WsxyTacticsWidget 与 WsxyTacticsDetail 在结果分支外共用 BondControls/EffectiveBonds。草稿按 revision 隔离，以提交前的服务端选择为基准；逐项点击只修改草稿，“按所选重算”显式调用重算接口。服务端确认已提交目标时保留确认期间产生的新修改。PlanView 继续使用结果自己的 targetBonds 计算显示分数。
 
-overlay-live 在顶层保存同 revision 的 bondChoices 并合并新样本选项，progress 清理旧结果时保留选项；view 切换局面重置选项。QuickModalLayer 透传 bonds 参数到 wsyxTacticsRun，空数组明确表示全部。
+overlay-live 在顶层保存同 revision 的 bondChoices 并合并新样本选项，progress 清理旧结果时保留选项；view 切换局面重置选项。QuickModalLayer 透传 bonds 参数到 wsxyTacticsRun，空数组明确表示全部。
 
 ## 实时触发与情报更新
 
@@ -34,13 +34,13 @@ isSelf:false 的快照在 runtime 中直接执行一次当前阵容的多样本�
 
 # 当前默认架构 · Live 单应用
 
-Live 主进程加载随包 vendor/wsyx/src/desktop/live-host.js，直接管理 Session 和本地战术 worker。独立工作台的主进程不再参与正常启动，也不再拉起 WSYX.exe。新增工作台是 Live 所有的可选窗口，使用隔离 preload 与 live-workbench 前缀 IPC，校验发送窗口及主 frame。
+Live 主进程加载随包 vendor/wsxy/src/desktop/live-host.js，直接管理 Session 和本地战术 worker。独立工作台的主进程不再参与正常启动，也不再拉起 WSXY.exe。新增工作台是 Live 所有的可选窗口，使用隔离 preload 与 live-workbench 前缀 IPC，校验发送窗口及主 frame。
 
-src 下的 core、plugins、tactics、desktop 是共享模块的规范源。Live 构建 UI 时执行 scripts/sync-workbench.cjs，复制到忽略版本控制的 vendor/wsyx，并写入 ESM package.json。electron-builder 将它放到 resources/vendor/wsyx，更新清单将此目录归入 core。tools/build-live.mjs 与 package_windows.py 校验关键资源。源目录没有复制旧 desktop/main.js。
+src 下的 core、plugins、tactics、desktop 是共享模块的规范源。Live 构建 UI 时执行 scripts/sync-workbench.cjs，复制到忽略版本控制的 vendor/wsxy，并写入 ESM package.json。electron-builder 将它放到 resources/vendor/wsxy，更新清单将此目录归入 core。tools/build-live.mjs 与 package_windows.py 校验关键资源。源目录没有复制旧 desktop/main.js。
 
 Live 默认开启自己的固定导出模块，工作进程仍通过只读局面和小型状态文件解耦。它们均由同一个应用拥有。退出 Live 关闭 Session，关闭工作台窗口保留实时跟随。窗口首次打开或重载时按顺序恢复缓存事件，渲染层完成状态初始化后才允许接收事件。原始录像与网络抓包不写入工作台摘要。
 
-Live 自己的用户目录下 workbench/state.json 保存摘要和关联。首次运行时仅在新文件不存在的情况下读取并验证旧默认 WSYX 目录的 state.json，再复制一份，保留原文件。所有导入继续使用原生文件选择器，64 MiB 上限及插件扩展名校验。导入页不再提供外部应用启动。
+Live 自己的用户目录下 workbench/state.json 保存摘要和关联。首次运行时仅在新文件不存在的情况下读取并验证旧默认 WSXY 目录的 state.json，再复制一份，保留原文件。所有导入继续使用原生文件选择器，64 MiB 上限及插件扩展名校验。导入页不再提供外部应用启动。
 
 以下保留迁移前设计与原模块契约作为背景。
 
@@ -62,7 +62,7 @@ Live 自己的用户目录下 workbench/state.json 保存摘要和关联。首�
 
 第一阶段实际结构：Electron 主进程负责原生文件选择、模块启动、持久化；隔离的 preload 仅暴露固定业务动作；renderer 不具备 Node 或网络访问权限。core/registry 维护静态可信插件和导入入口，core/store 串行、原子替换本机 JSON 状态；plugins/ 中每个源单独实现解析器。未来改用 SQLite 和独立长运行 worker 时保持相同业务接口。
 
-内置上游分支新增 `tactics/embedded.js`：打包态只解析随包分发的 `resources/upstreams/arknights-live` 与 `resources/upstreams/stronghold-assistant`，忽略环境变量和用户旧路径；开发态优先仓库内两个 fork 的构建产物（Live `release/win-unpacked`、StrongholdAssistant `out/embed-publish`），`WSYX_LIVE_ROOT` 仅作 Live 开发对照覆盖。Arknights Live 与 StrongholdAssistant 已从外部可选插件升级为带自有源码 fork 的内置 sidecar（前者完整 Electron 程序+战术引擎，后者 .NET 自包含程序）；ArkDPS 的程序本体未内置，打包态界面只保留已内置的历史摘要导入并隐藏外部程序入口，开发态仍沿用下面的外部登记契约。
+内置上游分支新增 `tactics/embedded.js`：打包态只解析随包分发的 `resources/upstreams/arknights-live` 与 `resources/upstreams/stronghold-assistant`，忽略环境变量和用户旧路径；开发态优先仓库内两个 fork 的构建产物（Live `release/win-unpacked`、StrongholdAssistant `out/embed-publish`），`WSXY_LIVE_ROOT` 仅作 Live 开发对照覆盖。Arknights Live 与 StrongholdAssistant 已从外部可选插件升级为带自有源码 fork 的内置 sidecar（前者完整 Electron 程序+战术引擎，后者 .NET 自包含程序）；ArkDPS 的程序本体未内置，打包态界面只保留已内置的历史摘要导入并隐藏外部程序入口，开发态仍沿用下面的外部登记契约。
 
 ## 当前插件契约
 
@@ -75,8 +75,8 @@ Live 自己的用户目录下 workbench/state.json 保存摘要和关联。首�
 ## 战术模块 · 0.2.0
 
 - desktop/session.js 仅接受原生文件选择器确认的回放与主进程解析出的可信 Live 运行目录。打包态该目录固定为包内内置 fork；开发态可用仓库内构建产物或临时覆盖。预加载层只公开固定命令和事件。任何局面中的字符串都不能用来指定引擎代码路径。子进程用于隔离界面阻塞和崩溃，拥有当前用户权限，因此引擎目录必须可信。
-- tactics/snapshot.cjs 把 Live 的本席休整期转换成 wsyx.tactics/1。replay.js 保存每回合最后一个本席休整节点，另为可识别的使用与三连创建事前节点。事后变化单独保留在工作进程，只有 reveal 命令返回。普通历史摘要不受影响。
-- exporter.cjs 用 wsyx.feed/1 写入时间戳、会话起点和当前局面。内置 Live fork 在主进程状态更新处有可选钩子：仅当 WSYX 启动内置程序并设置 `WSYX_EXPORT=1`、`WSYX_EXPORT_MODULE` 时调用。feed.js 校验包大小、版本、本席、阶段、数组上限与时效。worker.js 在切换局面时递增 revision 并取消旧任务，防止旧结果覆盖新状态。
+- tactics/snapshot.cjs 把 Live 的本席休整期转换成 wsxy.tactics/1。replay.js 保存每回合最后一个本席休整节点，另为可识别的使用与三连创建事前节点。事后变化单独保留在工作进程，只有 reveal 命令返回。普通历史摘要不受影响。
+- exporter.cjs 用 wsxy.feed/1 写入时间戳、会话起点和当前局面。内置 Live fork 在主进程状态更新处有可选钩子：仅当 WSXY 启动内置程序并设置 `WSXY_EXPORT=1`、`WSXY_EXPORT_MODULE` 时调用。feed.js 校验包大小、版本、本席、阶段、数组上限与时效。worker.js 在切换局面时递增 revision 并取消旧任务，防止旧结果覆盖新状态。
 - runtime.js 从 Live 读取版本数据并构建候选池和推演输入。forecast.js 仅接收使用前的简化上下文，扩展道具时注册名称、规则、状态和测试。placement.js 独立于具体引擎，以 evaluate 回调获取候选摆位的逐次漏怪与盟约增量。替换引擎需保证相同计数口径、朝向和坐标含义。
 - live-routes.js 从同一份战前 BattleSpec 读取实际选中的出怪动作，复用 Live 的 Grid、路线归一化与朝向函数。tactical-score.js 按当前局面缓存各干员在各格和朝向的覆盖范围，计算战斗与叠层的启发式分值。仅在本次任务内使用这些缓存。
 - anneal.js 从原位分别搜索三个方向，使用独立于战斗的固定伪随机序列，按迭代次数降温并定期让出事件循环。placement.js 将入选方案和局部搜索方案按 UID、坐标和朝向去重。所有进入排名的摆位都经过相同批次的 Live 推演和 round-layers.js 整回合结算。复测仅使用已选出的摆位，工作台和悬浮窗只收取搜索数量摘要与推演结果。

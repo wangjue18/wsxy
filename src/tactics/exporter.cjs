@@ -4,7 +4,7 @@ const { mkdirSync, writeFileSync, renameSync } = require('node:fs');
 const { join } = require('node:path');
 const { homedir } = require('node:os');
 const { capture } = require('./snapshot.cjs');
-const dir=join(homedir(),'.wsyx');
+const dir=join(homedir(),'.wsxy');
 const file=join(dir,'current.json');
 let last=0, body, written=0, source, session=0, warned=false;
 function publish(engine) {
@@ -18,11 +18,11 @@ function publish(engine) {
     if (content===body && now-written<1000) return;
     if (!written) mkdirSync(dir,{recursive:true,mode:0o700});
     const temp=file+'.'+process.pid+'.tmp';
-    writeFileSync(temp,JSON.stringify({schema:'wsyx.feed/1',at:now,session,entry}),{mode:0o600});
+    writeFileSync(temp,JSON.stringify({schema:'wsxy.feed/1',at:now,session,entry}),{mode:0o600});
     renameSync(temp,file);
     body=content; written=now;
   } catch (err) {
-    if (!warned) console.warn('WSYX 导出失败',err.message);
+    if (!warned) console.warn('WSXY 导出失败',err.message);
     warned=true;
   }
 }

@@ -14,11 +14,11 @@ test('partial results survive progress while applications freeze the exact selec
  assert.ok(s.result);
  s=nextOverlay(s,{type:'applied',revision:1,plan:'guard',score});
  assert.equal(s.appliedPlan,'guard');
- const {matchesWsyxState}=await import('../upstreams/arknights-live/ui/shared/wsyx-tactics.ts');
+ const {matchesWsxyState}=await import('../upstreams/arknights-live/ui/shared/wsxy-tactics.ts');
  const identity={round:5,mySeat:1,board:[{id:1,x:3,y:2,dn:1}]};
- assert.equal(matchesWsyxState(s,identity),true,'manual moves keep the pinned reference visible');
- assert.equal(matchesWsyxState(s,{...identity,round:6}),false);
- assert.equal(matchesWsyxState(s,{...identity,viewingSeat:2}),false);
+ assert.equal(matchesWsxyState(s,identity),true,'manual moves keep the pinned reference visible');
+ assert.equal(matchesWsxyState(s,{...identity,round:6}),false);
+ assert.equal(matchesWsxyState(s,{...identity,viewingSeat:2}),false);
  s=nextOverlay(s,{type:'released',revision:1});
  assert.ok(s.result,'releasing a reference preserves battle-phase intel');
  assert.equal(s.appliedPlan,undefined);

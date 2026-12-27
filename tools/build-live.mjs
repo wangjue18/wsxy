@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the vendored Arknights Live fork and package it as the trusted WSYX sidecar.
+// Build the vendored Arknights Live fork and package it as the trusted WSXY sidecar.
 // Usage: npm run build:live [-- --reinstall] [-- --skip-native] [-- --skip-pack]
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -60,7 +60,7 @@ if (!existsSync(join(fork, 'node_modules', 'typescript', 'bin', 'tsc'))) {
 npm(['run', 'build'], { env: cleanEnv });
 
 const compiledMain = readFileSync(join(fork, 'dist', 'main', 'main.js'), 'utf8');
-if (!compiledMain.includes('WSYX_EXPORT_MODULE')) fail('编译后的主进程缺少 WSYX 只读导出钩子');
+if (!compiledMain.includes('WSXY_EXPORT_MODULE')) fail('编译后的主进程缺少 WSXY 只读导出钩子');
 const updaterTokens = ['UpdaterService', 'updater:check', 'updater:download', 'updater:apply', 'autoUpdateTimer',
   'AK_UPDATE_LATEST_URL', 'update.954642.xyz', 'arknights-live-1312864400', 'ak-updater.exe', '检查更新', '立即更新', '重启并更新', '增量更新'];
 function assertNoUpdater(label, text) {
@@ -79,7 +79,7 @@ function msvcEnvironment(base) {
   if (!installation) return base;
   const vcvars = join(installation, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
   if (!existsSync(vcvars)) return base;
-  const helper = join(tmpdir(), `wsyx-vcvars-${process.pid}.cmd`);
+  const helper = join(tmpdir(), `wsxy-vcvars-${process.pid}.cmd`);
   try {
     writeFileSync(helper, `@call "${vcvars}" >nul 2>&1\r\n@set\r\n`, 'ascii');
     const dump = spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', helper], { encoding: 'utf8', windowsHide: true, env: base });
@@ -114,9 +114,9 @@ if (!flags.has('--skip-pack')) {
 const output = join(fork, 'release', 'win-unpacked');
 const required = [
   'arknights-live.exe',
-  join('resources', 'vendor', 'wsyx', 'src', 'desktop', 'live-host.js'),
-  join('resources', 'vendor', 'wsyx', 'src', 'desktop', 'live-preload.cjs'),
-  join('resources', 'vendor', 'wsyx', 'src', 'tactics', 'worker.js'),
+  join('resources', 'vendor', 'wsxy', 'src', 'desktop', 'live-host.js'),
+  join('resources', 'vendor', 'wsxy', 'src', 'desktop', 'live-preload.cjs'),
+  join('resources', 'vendor', 'wsxy', 'src', 'tactics', 'worker.js'),
   join('resources', 'app', 'dist', 'engine', 'engine.js'),
   join('resources', 'app', 'data', 'versions.json'),
   join('resources', 'scripts', 'sim-spec-builder.mjs'),
@@ -137,7 +137,7 @@ for (const rel of required) {
   if (!existsSync(join(output, rel))) fail('内置 Live 打包产物不完整，缺少：' + rel);
 }
 const sidecar = readFileSync(join(output, 'resources', 'app', 'dist', 'main', 'main.js'), 'utf8');
-if (!sidecar.includes('WSYX_EXPORT_MODULE')) fail('内置 Live sidecar 缺少 WSYX 导出钩子');
+if (!sidecar.includes('WSXY_EXPORT_MODULE')) fail('内置 Live sidecar 缺少 WSXY 导出钩子');
 assertNoUpdater('内置 Live 主进程', sidecar);
 for (const rel of [join('resources', 'bin', 'ak-updater.exe'), join('resources', 'app', 'dist', 'main', 'updater.js')]) {
   if (existsSync(join(output, rel))) fail('内置 Live 不应包含上游更新组件：' + rel);

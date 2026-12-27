@@ -24,7 +24,7 @@ function capture(engine) {
   const visible = [...s.board, ...s.bench].map((u,i) => ({ uid:u.id, name:u.n, code:u.c, onBoard:i<s.board.length, gear:u.eqn?.slice()||[] }));
   const { shop, term, gold, round, gameVersion, modeId, mapId } = s;
   return {
-    schema:'wsyx.tactics/1', round, seat, gameVersion, modeId, mapId, term, gold,
+    schema:'wsxy.tactics/1', round, seat, gameVersion, modeId, mapId, term, gold,
     snapshot, visible, stock, waves:preview(s),
     shop: shop.map(({i,n,kind,p}) => ({i,n,kind,p})),
     offerOpen: !!s.options || (shop.length > 0 && shop.every(x=>x.p === 0)),

@@ -6,8 +6,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {createLiveWorkbench} from '../src/desktop/live-host.js';
 
-test('Live built-in workbench opens a replay using its own worker without WSYX.exe',
- {skip:!process.env.WSYX_TEST_LIVE,timeout:30000},async()=>{
+test('Live built-in workbench opens a replay using its own worker without WSXY.exe',
+ {skip:!process.env.WSXY_TEST_LIVE,timeout:30000},async()=>{
  const root=await mkdtemp(join(tmpdir(),'live-native-runtime-'));
  const handlers=new Map(),events=[];
  let window,resolveView,rejectView;
@@ -25,7 +25,7 @@ test('Live built-in workbench opens a replay using its own worker without WSYX.e
   host=await createLiveWorkbench({app:{getPath:()=>root},BrowserWindow:Window,
     ipcMain:{handle:(name,fn)=>handlers.set(name,fn),removeHandler:name=>handlers.delete(name)},
     dialog:{showOpenDialog:async()=>({canceled:false,filePaths:[file]})},
-    location:resolve(process.env.WSYX_TEST_LIVE),stateDirectory:root});
+    location:resolve(process.env.WSXY_TEST_LIVE),stateDirectory:root});
   host.open();
   const sender={sender:window.webContents,senderFrame:window.webContents.mainFrame};
   await handlers.get('live-workbench:ready')(sender);

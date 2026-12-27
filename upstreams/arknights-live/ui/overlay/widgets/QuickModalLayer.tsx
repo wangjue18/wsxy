@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
-import type { ViewState, WsyxTacticsState } from '@shared/types';
-import { WsyxTacticsDetail } from './WsyxTacticsWidget';
+import type { ViewState, WsxyTacticsState } from '@shared/types';
+import { WsxyTacticsDetail } from './WsxyTacticsWidget';
 
 export type QuickModalTab = 'sim' | 'team' | 'attr';
 
 interface Props {
   tab: QuickModalTab | null;
   state: ViewState;
-  tactics: WsyxTacticsState | null;
+  tactics: WsxyTacticsState | null;
   assetsBase: string;
   onSelectTab: (tab: QuickModalTab) => void;
   onClose: () => void;
@@ -68,7 +68,7 @@ export function QuickModalLayer({ tab, state, tactics, assetsBase, onSelectTab, 
         </div>
 
         <div class="ov-modal-body">
-          {tab === 'sim' && <WsyxTacticsDetail state={state} tactics={tactics} assetsBase={assetsBase} onRerun={onRerunSim} />}
+          {tab === 'sim' && <WsxyTacticsDetail state={state} tactics={tactics} assetsBase={assetsBase} onRerun={onRerunSim} />}
           {tab === 'team' && <TeamTab state={state} assetsBase={assetsBase} />}
           {tab === 'attr' && <AttrTab state={state} scope={attrScope} />}
         </div>

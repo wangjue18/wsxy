@@ -10,17 +10,17 @@ import {timeline} from '../src/tactics/replay.js';
 import {boardSignature} from '../src/tactics/overlay-live.js';
 
 test('application freezes edits, release refreshes, a new round clears it and teammates only simulate',
- {skip:!process.env.WSYX_TEST_LIVE,timeout:45000},async()=>{
+ {skip:!process.env.WSXY_TEST_LIVE,timeout:45000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'apply-feed-'));
- const feedDir=join(dir,'.wsyx');await mkdir(feedDir);
+ const feedDir=join(dir,'.wsxy');await mkdir(feedDir);
  const file=resolve('upstreams/arknights-live/scripts/fixtures/records/fixture-v3_1_1-multi-full.jsonl');
- const rounds=timeline(layout(process.env.WSYX_TEST_LIVE),file);
+ const rounds=timeline(layout(process.env.WSXY_TEST_LIVE),file);
  let entry=structuredClone(rounds.find(r=>!r.effect&&r.entry.round===1).entry);
  let mate=null;
  const write=(name,data)=>{const path=join(feedDir,name);writeFileSync(path+'.tmp',JSON.stringify(data));renameSync(path+'.tmp',path)};
  const beat=()=>{
-  write('current.json',{schema:'wsyx.feed/1',at:Date.now(),session:1,entry});
-  if(mate)write('overlay-teammate.json',{schema:'wsyx.overlay-teammate/1',at:Date.now(),snapshot:mate});
+  write('current.json',{schema:'wsxy.feed/1',at:Date.now(),session:1,entry});
+  if(mate)write('overlay-teammate.json',{schema:'wsxy.overlay-teammate/1',at:Date.now(),snapshot:mate});
  };
  beat();const heartbeat=setInterval(beat,150),events=[];
  const session=new Session(event=>events.push(event),{stateDirectory:feedDir});
@@ -30,7 +30,7 @@ test('application freezes edits, release refreshes, a new round clears it and te
   throw Error('No event matched. Recent events '+events.slice(-5).map(e=>e.type+':'+(e.message||'')).join(','));
  }
  try{
-  await session.open(resolve(process.env.WSYX_TEST_LIVE),null,true);
+  await session.open(resolve(process.env.WSXY_TEST_LIVE),null,true);
   const partial=await waitFor(e=>e.type==='partial');
   assert.equal(partial.result.provisional,true);
   session.command('apply',{revision:partial.revision-1,plan:'guard',requestId:10});

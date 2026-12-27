@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import '@shared/theme.css';
 import './overlay.css';
-import '@shared/wsyx-tactics.css';
+import '@shared/wsxy-tactics.css';
 import { OverlayApp } from './OverlayApp';
 
 const root = document.getElementById('root');

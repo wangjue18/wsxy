@@ -44,7 +44,7 @@ function makeFakeMatch(gd, snapshot, seed, rngMeta) {
   let uid = 900000;
   const m = {
     gd, modeId: snapshot.modeId, difficulty: 'normal', isSolo: true,
-    round: snapshot.round, phase: 'PREP', seed, roomCode: 'wsyx-layers',
+    round: snapshot.round, phase: 'PREP', seed, roomCode: 'wsxy-layers',
     log: { info() {}, warn() {}, error() {} }, rngMeta,
     players: new Map(), nextUid: () => ++uid,
     teamMedicGranted: () => false,
