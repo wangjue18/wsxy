@@ -1839,6 +1839,12 @@ body,
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.03);
 }
+.ov-modal-card.ov-tactical {
+  height: 76vh;
+}
+.ov-tactical .ov-modal-body {
+  scrollbar-gutter: stable;
+}
 
 .ov-modal-body {
   padding: 12px;

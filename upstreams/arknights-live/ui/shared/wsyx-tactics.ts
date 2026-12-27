@@ -35,6 +35,7 @@ export interface WsyxTacticsScore {
 export interface WsyxTacticsPlan extends WsyxTacticsScore {
   key: 'stack' | 'guard' | 'balance' | 'alternative';
   label: string;
+  sameAs?: WsyxTacticsPlan['key'];
 }
 
 export interface WsyxTacticsResult {

@@ -51,24 +51,15 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
   const targetBonds = [...new Set((Array.isArray(result.targetBonds) ? result.targetBonds : [])
     .filter(id => typeof id === 'string' && id))];
   const plans = [];
-  const seen = new Set();
   const add = (key, label, value) => {
     if (!value || result.simulationOnly) return;
     const sig = boardSignature(value.board);
-    if (seen.has(sig)) return;
-    seen.add(sig);
-    plans.push({ key, label, ...score(value, portraits, targetBonds) });
+    const same = plans.find(plan=>boardSignature(plan.board)===sig);
+    plans.push({ key, label, ...score(value, portraits, targetBonds), ...(same ? {sameAs:same.key} : {}) });
   };
-  if (result.simulationOnly) {
-    // Teammates receive a current-board simulation without placement proposals.
-  } else if (result.same) {
-    add('guard', '保血·叠层同解', result.guard);
-    add('alternative', '备选', result.alternative);
-  } else {
-    add('guard', '保血', result.guard);
-    add('stack', '叠层最高', result.stack);
-  }
-  // IPC JSON serialization loses object identity, so dedupe is always by board signature.
+  // Keep objective tabs stable even when several objectives choose the same board.
+  add('guard', '保血', result.guard);
+  add('stack', '叠层最高', result.stack);
   add('balance', '平衡', result.balance);
   const knownUnits = { ...unitMeta };
   for (const u of result.baseline?.board || []) {

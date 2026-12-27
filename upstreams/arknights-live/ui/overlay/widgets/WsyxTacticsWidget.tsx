@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ViewState } from '@shared/types';
 import {
   matchesWsyxState, overlayBoardSignature,
@@ -199,13 +199,18 @@ function EffectiveBonds({ tactics, onRerun }: {
   const targets = activeEdit ? activeEdit.targets : committed;
   const dirty = selectionKey(targets) !== committedKey;
   const names = tactics.bondNames ?? tactics.result?.bondNames ?? {};
-  const choices = [...new Set([...(tactics.bondChoices ?? tactics.result?.bondChoices ?? []), ...committed, ...targets])];
+  const stableChoices = useRef<string[]>([]);
+  for (const id of [...(tactics.bondChoices ?? tactics.result?.bondChoices ?? []), ...committed, ...targets]) {
+    if (!stableChoices.current.includes(id)) stableChoices.current.push(id);
+  }
+  const choices = stableChoices.current;
   const change = (next: string[]) => setEdit({ base: committedKey, targets: next,
     submitted: activeEdit?.base === committedKey ? activeEdit.submitted : undefined });
   if (!choices.length) return null;
   return (
     <div class="wsyx-effective" role="group" aria-label="叠层有效词条" data-interactive-surface="1">
       <span class="wsyx-effective-label">有效词条</span>
+      <div class="wsyx-effective-options">
       <button type="button" data-direct-click="1" aria-pressed={!targets.length}
         class={`wsyx-effective-chip ${targets.length ? '' : 'on'}`}
         onClick={() => change([])} title="所有盟约层都计入叠层目标">全部</button>
@@ -216,12 +221,15 @@ function EffectiveBonds({ tactics, onRerun }: {
           title={`把「${names[id] || id}」的预计新增层计入叠层目标，可多选`}
         >{names[id] || id}</button>
       ))}
+      </div>
+      <div class="wsyx-effective-actions">
       <button type="button" class="ov-btn ov-btn-direct" data-direct-click="1"
         disabled={!dirty} onClick={() => {
           setEdit({ base: committedKey, targets: [...targets], submitted: selectionKey(targets) });
           onRerun([...targets]);
         }}>按所选重算</button>
       <small class="wsyx-effective-hint">{dirty ? '未提交 · 可继续多选' : '修改后统一重算'}</small>
+      </div>
     </div>
   );
 }
@@ -328,6 +336,9 @@ function PlanView({
           </button>
         ))}
       </div>
+      {chosen.sameAs && <div class="wsyx-application-note">
+        与{result.plans.find(plan => plan.key === chosen.sameAs)?.label || chosen.sameAs}推荐摆位相同
+      </div>}
 
       {detailed && (
         <div class="wsyx-detail-sub">
@@ -560,7 +571,7 @@ export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun 
   const ready = usableResult(state, tactics);
   const mateSeat = viewingTeammateSeat(state);
   return (
-    <div class={ready ? 'wsyx-detail' : 'wsyx-detail-empty'}>
+    <div class="wsyx-detail">
       <div class="wsyx-detail-head">
         <strong>战术 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />

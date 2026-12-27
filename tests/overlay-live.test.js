@@ -33,14 +33,18 @@ test('placement summary keeps the three distinct recommendations and slims score
   assert.equal(summary.plans[0].board.length,2);
 });
 
-test('placement summary collapses same guard/stack, exposes one alternative and omits duplicate balance', () => {
+test('placement summary retains all three objectives when their recommended layouts coincide', () => {
   const baseline = score(2, 6);
   const guard = score(0, 8, {board:variant(1)});
   const alternative = score(0.5, 7, {board:variant(2)});
   const summary = summarizePlacement({baseline,guard,
     stack:JSON.parse(JSON.stringify(guard)),balance:JSON.parse(JSON.stringify(guard)),alternative,same:true},{});
-  assert.deepEqual(summary.plans.map(p=>[p.key,p.label]),[['guard','保血·叠层同解'],['alternative','备选']]);
+  assert.deepEqual(summary.plans.map(p=>[p.key,p.label,p.sameAs]),
+    [['guard','保血',undefined],['stack','叠层最高','guard'],['balance','平衡','guard']]);
   assert.equal(summary.same,true);
+  const two=summarizePlacement({baseline,guard,stack:alternative,balance:JSON.parse(JSON.stringify(guard)),same:false},{});
+  assert.deepEqual(two.plans.map(p=>p.key),['guard','stack','balance']);
+  assert.equal(two.plans[2].sameAs,'guard');
 });
 
 test('placement summary carries board tiles, summons and portraits for the overlay diagram', () => {

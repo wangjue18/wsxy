@@ -1,5 +1,7 @@
 ## 有效词条编辑状态
 
+词条使用固定网格与恒定字重，组件内以 revision 生命周期保存首次选项顺序。操作与提示行独立，防止换行挤动选项。详情弹窗高度固定、预留滚动条空间，加载与完成使用同一容器。推荐使用三列固定标签；overlay-live 保留三目标并以 sameAs 表示同摆位关系，展示层不再对目标入口去重，底层候选去重与评分不变。
+
 WsyxTacticsWidget 与 WsyxTacticsDetail 在结果分支外共用 BondControls/EffectiveBonds。草稿按 revision 隔离，以提交前的服务端选择为基准；逐项点击只修改草稿，“按所选重算”显式调用重算接口。服务端确认已提交目标时保留确认期间产生的新修改。PlanView 继续使用结果自己的 targetBonds 计算显示分数。
 
 overlay-live 在顶层保存同 revision 的 bondChoices 并合并新样本选项，progress 清理旧结果时保留选项；view 切换局面重置选项。QuickModalLayer 透传 bonds 参数到 wsyxTacticsRun，空数组明确表示全部。
