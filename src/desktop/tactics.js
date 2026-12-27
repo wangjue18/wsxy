@@ -365,7 +365,7 @@ function reviewPanel(view,send) {
         el('p','实战时长 '+number(f.real)+' 秒 · '+(Number.isFinite(f.simulated)
           ?'成功样本平均击杀 '+number(f.simulated)+' 秒':'模拟未击杀')+' · 样本击杀率 '+number(f.rate)+'%'),
         el('p','按实战时长截取的模拟平均伤害　'+f.players.map(p=>p.seat+'P '+number(p.damage)).join('　')));
-      if (f.caps) report.append(el('p','部分推演达到执行上限，结果可能截断。','tip'));
+      if (f.caps) report.append(el('p','模拟中平均每样本有 '+number(f.caps)+' 次伤害被首领单次限伤规则取消。','tip'));
     }
   };
 }

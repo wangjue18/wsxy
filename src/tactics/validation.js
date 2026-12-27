@@ -6,6 +6,18 @@ const count=n=>Number.isSafeInteger(n)&&n>=0;
 const layersOf=rows=>Object.fromEntries((rows||[]).filter(b=>Number.isFinite(b.stackCount))
   .map(b=>[b.id,b.stackCount]));
 
+export function snapshotAlignment(before,atStart) {
+  if(!atStart)return {status:'unavailable',fields:[]};
+  const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)
+    ?Object.fromEntries(Object.entries(value).sort().map(([k,v])=>[k,canonical(v)]))
+    :Array.isArray(value)?value.map(canonical):value;
+  const key=value=>JSON.stringify(Array.isArray(value)
+    ?value.map(row=>JSON.stringify(canonical(row))).sort():canonical(value));
+  const fields=['board','bench','summons','waveActions','enemyEffects','cmdUses','roundStats']
+    .filter(field=>key(before[field])!==key(atStart[field]));
+  return {status:fields.length?'changed':'matched',fields};
+}
+
 export function assistanceObservation(assistance,seat) {
   if(!assistance||assistance.status!=='settled'||!assistance.hasSettlement)return null;
   const p=assistance.players.find(p=>p.seat===seat);
@@ -37,18 +49,19 @@ export function collectRoundValidation(engine,frames,captureView=capture) {
       if([b.kills,b.leaks,b.loss].every(count))actuals.set(step.state.round,{...b});
     }
     if(s.phase==='prep') {
-      if((previousPhase!=='prep'||previousRound!==s.round)&&s.round>1)
+      if((previousPhase!=='prep'||previousRound!==s.round)&&s.round>1&&!ends.has(s.round-1))
         ends.set(s.round-1,layersOf(s.covenants));
       const entry=captureView(engine);
       if(entry?.snapshot)prep.set(s.round,{entry:structuredClone(entry),startLayers:layersOf(s.covenants)});
     }
     if(s.phase==='battle'&&previousPhase==='prep'&&previousRound===s.round) {
       const prepared=prep.get(s.round);
-      if(prepared)rounds.set(s.round,prepared);
+      if(prepared)rounds.set(s.round,{...prepared,
+        inputAlignment:snapshotAlignment(prepared.entry.snapshot,engine.buildSimSnapshot?.())});
     }
     previousPhase=s.phase;previousRound=s.round;
   }
-  return [...rounds].map(([round,{entry,startLayers}])=>({entry,
+  return [...rounds].map(([round,{entry,startLayers,inputAlignment}])=>({entry,inputAlignment,
     actual:actuals.get(round)??null,
     layers:observedLayers(entry.snapshot,ends.get(round),startLayers),
     assistance:assistanceObservation(engine.current.assistances?.find(a=>a.round===round),entry.seat),
@@ -61,7 +74,7 @@ export function replayValidationInputs(paths,file) {
   return collectRoundValidation(engine,frames);
 }
 
-export function compareObservedRound(input,score,runs) {
+export function compareObservedRound(input,score,runs,scheduledCount=null) {
   const actual=input.actual;
   const leakSamples=runs.map(r=>r.leaks),layerSamples=runs.map(r=>Object.values(r.gains).reduce((a,b)=>a+b,0));
   const byBond=Object.fromEntries(Object.entries(input.layers.byBond).map(([id,observed])=>{
@@ -69,9 +82,11 @@ export function compareObservedRound(input,score,runs) {
     return [id,{observed,predicted:score.byBond[id]||0,min:Math.min(...samples),max:Math.max(...samples)}];
   }));
   return {round:input.entry.round,seat:input.entry.seat,board:input.entry.snapshot.board.length,
-    bench:input.entry.snapshot.bench.length,seeds:runs.length,actual,
+    bench:input.entry.snapshot.bench.length,seeds:runs.length,actual,inputAlignment:input.inputAlignment,
     predicted:{leaks:score.leaks,minLeaks:Math.min(...leakSamples),maxLeaks:Math.max(...leakSamples),
+      timeoutRate:score.timeoutRate||0,scheduledCount,leakedEnemies:score.leakedEnemies||{},
       layers:score.layers,minLayers:Math.min(...layerSamples),maxLayers:Math.max(...layerSamples)},
+    observedCountDifference:actual&&Number.isInteger(scheduledCount)?scheduledCount-actual.kills-actual.leaks:null,
     leakError:actual?score.leaks-actual.leaks:null,
     actualLeaksInSampleRange:actual?actual.leaks>=Math.min(...leakSamples)&&actual.leaks<=Math.max(...leakSamples):null,
     layers:{...input.layers,byBond},assistance:input.assistance};

@@ -8,6 +8,8 @@ apply/release 是只读参考方案控制，未连接游戏操作接口。应用
 
 isSelf:false 的快照在 runtime 中直接执行一次当前阵容的多样本评估，返回 simulationOnly，不生成候选。overlay 序列化时移除全部方案列表，界面只展示原阵容模拟值。
 
+离线校准由 validation.js 提取观察、validation-report.js 生成报告、tools/validate-recordings.mjs 调度模拟。观察值不进入战前 snapshot。runtime 的 onSamples 仅向本地开发工具提供独立副本，evaluateLayoutSamples 仅用于对已生成候选补样本与独立核对，两者均不对 worker/preload 开放。tools/validate-staged.mjs 固定候选池检查筛选误差，不改变正式推荐或复测种子。
+
 # 当前默认架构 · Live 单应用
 
 Live 主进程加载随包 vendor/wsyx/src/desktop/live-host.js，直接管理 Session 和本地战术 worker。独立工作台的主进程不再参与正常启动，也不再拉起 WSYX.exe。新增工作台是 Live 所有的可选窗口，使用隔离 preload 与 live-workbench 前缀 IPC，校验发送窗口及主 frame。

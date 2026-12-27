@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectRoundValidation,assistanceObservation,observedLayers,compareObservedRound,replayValidationInputs} from '../src/tactics/validation.js';
+import {collectRoundValidation,assistanceObservation,observedLayers,compareObservedRound,replayValidationInputs,snapshotAlignment} from '../src/tactics/validation.js';
 import {bossFightSummary} from '../src/tactics/boss.js';
 import {layout,loadRuntime,analyze} from '../src/tactics/runtime.js';
 import {fileURLToPath} from 'node:url';
@@ -11,6 +11,7 @@ test('offline audit pairs the last prep with the first next prep and authoritati
     {round:1,phase:'prep',n:1},{round:1,phase:'prep',n:4},
     {round:1,phase:'battle',n:5},{round:1,phase:'waiting',n:8},
     {round:2,phase:'prep',n:10,result:{kills:8,leaks:2,loss:0}},
+    {round:2,phase:'waiting',n:20},
     {round:2,phase:'prep',n:100},{round:2,phase:'battle',n:101},
   ];
   const engine={push(f){this.current={...f,covenants:[{id:'A',stackCount:f.n}],assistances:[]};
@@ -22,6 +23,10 @@ test('offline audit pairs the last prep with the first next prep and authoritati
   assert.equal(rows[0].entry.snapshot.actualBattle,null);
   assert.equal(rows[1].actual,null,'a truncated recording is not a zero-leak result');
   assert.equal(rows[1].layers.status,'missing');
+  const before={board:[{uid:1,x:2},{uid:2,x:3}],summons:[{ownerUid:2,x:4},{ownerUid:1,x:5}]};
+  assert.equal(snapshotAlignment(before,{board:before.board.toReversed(),summons:before.summons.toReversed()}).status,'matched');
+  assert.deepEqual(snapshotAlignment(before,{...before,board:[{uid:1,x:3},{uid:2,x:2}]}).fields,['board']);
+  assert.equal(snapshotAlignment(before,null).status,'unavailable');
 });
 
 test('assistance observations require settlement and flag inconsistent counts',()=>{
@@ -47,6 +52,11 @@ test('validation reports empirical sample ranges without treating them as guaran
     [{leaks:0,gains:{A:3}},{leaks:2,gains:{A:5}}]);
   assert.equal(row.actualLeaksInSampleRange,false);assert.equal(row.leakError,-2);
   assert.equal(row.layers.byBond.A.observed,7);assert.equal(row.layers.byBond.A.max,5);
+  const timed=compareObservedRound({entry:{round:9,seat:1,snapshot:{board:[],bench:[]}},
+    actual:{kills:7,leaks:2},layers:{byBond:{}},assistance:null},
+    {leaks:4,layers:0,byBond:{},timeoutRate:1},[{leaks:4,gains:{}}],11);
+  assert.equal(timed.observedCountDifference,2);
+  assert.equal(timed.predicted.timeoutRate,1,'timed-out model counts need separate interpretation');
 });
 
 test('Boss timeouts are never reported as kills and real damage keeps its source',()=>{

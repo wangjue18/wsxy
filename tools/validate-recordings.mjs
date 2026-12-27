@@ -4,6 +4,7 @@ import {resolve,join} from 'node:path';
 import {layout,loadRuntime,analyze} from '../src/tactics/runtime.js';
 import {replayValidationInputs} from '../src/tactics/validation.js';
 import {compareObservedRound} from '../src/tactics/validation.js';
+import {formatAccuracyReport} from '../src/tactics/validation-report.js';
 import {simulateBoss} from '../src/tactics/boss.js';
 import {readFileSync} from 'node:fs';
 import {recordId} from '../src/core/record.js';
@@ -33,7 +34,7 @@ for(const [index,file]of files.entries()) {
       const rt=runtimes.get(version),samples=[];
       const result=await analyze(rt,input.entry.snapshot,{profile:'normal',simulateOnly:true,
         onSamples:batch=>samples.push(...batch.runs)});
-      const row=compareObservedRound(input,result.baseline,samples);
+      const row=compareObservedRound(input,result.baseline,samples,result.count);
       row.assumptions=result.assumptions;
       rows.push(row);
       console.log(JSON.stringify({recording:index+1,round:row.round,actual:row.actual?.leaks??null,
@@ -48,21 +49,4 @@ for(const [index,file]of files.entries()) {
     await writeFile(join(out,'accuracy.json'),JSON.stringify(reports,null,2)+'\n');
   }
 }
-const text=['# 录像与实战结算核对','',
-  '使用最后一个本席战前局面，仅评估原阵容，每轮 12 次。事后结果不进入推演输入。样本最小至最大值仅描述本次种子，不是实战保证或置信区间。',
-  '', '叠层观察截至下一回合首次进入休整期，可能包含协防和队友收益。逐盟约对照只使用两端均可观测的层数，缺失与新出现盟约单列于 JSON，不伪造零值。', ''];
-for(const report of reports) {
-  text.push('## 录像 '+report.recording,'',
-    '| 回合 | 个人实漏 | 模型均漏 | 模型漏怪范围 | 观察正增层数 | 模型整回合增层 | 本席协防接怪 |',
-    '|---|---:|---:|---|---:|---:|---:|');
-  for(const r of report.rounds)text.push(`| R${r.round} | ${r.actual?.leaks??'缺失'} | ${r.predicted.leaks.toFixed(2)} | ${r.predicted.minLeaks}–${r.predicted.maxLeaks} | ${r.layers.positive??'缺失'}${r.layers.status==='partial'?'（部分）':''} | ${r.predicted.layers.toFixed(2)} | ${r.assistance?.defended??'未知'} |`);
-  const paired=report.rounds.filter(r=>r.actual),outside=paired.filter(r=>!r.actualLeaksInSampleRange);
-  text.push('',`已配对 ${paired.length} 回合，${outside.length} 回合实漏在本次模拟范围之外。`,
-    `个人漏怪均值绝对误差 ${(paired.reduce((n,r)=>n+Math.abs(r.leakError),0)/(paired.length||1)).toFixed(2)}。`, '');
-  if(report.boss){text.push('### Boss 事后推演','');
-    if(report.boss.status==='failed')text.push(report.boss.message,'');
-    else {text.push('| 回合 | 首领 | 实战秒 | 模型击杀秒 | 击杀率 |','|---|---|---:|---:|---:|');
-      for(const f of report.boss.fights)text.push(`| R${f.round} | ${f.name} | ${f.real} | ${f.simulated??'未击杀'} | ${f.rate} |`);
-      text.push('','使用实战血池、分组与时长，是事后模型核对，不是战前预测。');}}
-}
-await writeFile(join(out,'ACCURACY.md'),text.join('\n')+'\n');
+await writeFile(join(out,'ACCURACY.md'),formatAccuracyReport(reports));
