@@ -46,6 +46,14 @@ export async function createLiveWorkbench({app,BrowserWindow,dialog,ipcMain,loca
     // Replay the latest state when the optional workbench window is opened.
     if(event.type==='opening')history=[];
     if(event.type==='view')history=history.filter(x=>['opening','index','loading'].includes(x.type));
+    if(event.type==='released')history=history.filter(x=>!['applied','applyRejected'].includes(x.type));
+    if(event.type==='progress'&&event.done===0){
+      // A manual rerun can reuse the same view/revision. Its old results and
+      // application must not be restored when the renderer reconnects.
+      const previousRun=new Set(['progress','partial','result','applied','released','applyRejected',
+        'verifying','verified','verifyFailure','failure','stopped']);
+      history=history.filter(x=>!previousRun.has(x.type));
+    }
     history=history.filter(x=>x.type!==event.type);
     history.push(event);
     if(history.length>80)history.shift();

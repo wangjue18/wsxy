@@ -61,10 +61,30 @@ test('Live owns its workbench, follows without a window and validates IPC sender
   assert.equal(host.session.last.data.layoutSignature,'1:2:2:0');
   host.session.publish({type:'applied',revision:1,score,plan:'guard',requestId:host.session.last.data.requestId});
   assert.equal(await confirmation,true);
+  const replay=async()=>{
+    win.webContents.emit('did-start-loading');win.events.length=0;
+    await invoke('ready');return win.events;
+  };
+  let cached=await replay();
+  assert.ok(cached.findIndex(x=>x.type==='partial')<cached.findIndex(x=>x.type==='applied'),
+    'a pinned reference must replay its result before its application');
   const released=host.apply(null,1);
   assert.equal(host.session.last.type,'release');
   host.session.publish({type:'released',revision:1,requestId:host.session.last.data.requestId});
   assert.equal(await released,true);
+  cached=await replay();
+  assert.equal(cached.some(x=>x.type==='applied'),false,'reopening must not restore a released reference');
+  host.session.publish({type:'result',revision:1,result:{baseline:score,seeds:12}});
+  host.session.publish({type:'verified',revision:1,report:{old:true}});
+  host.session.publish({type:'progress',revision:1,done:0,limit:32,seeds:4});
+  cached=await replay();
+  assert.equal(cached.some(x=>['partial','result','verified','released'].includes(x.type)),false,
+    'restarting in the same revision must discard previous simulation state');
+  assert.ok(cached.some(x=>x.type==='view'),'a restart must retain the current board');
+  host.session.publish({type:'partial',revision:1,result:{baseline:score,seeds:4}});
+  cached=await replay();
+  assert.equal(cached.filter(x=>x.type==='partial').length,1);
+  assert.equal(cached.some(x=>x.type==='applied'),false);
   await invoke('tactics','close');assert.equal(host.session.child,null,'explicit stop pauses the worker');
   await invoke('tactics','follow');assert.equal(host.session.opens.length,2);
   win.destroy();assert.equal(host.session.opens.length,2);
