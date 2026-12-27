@@ -1,6 +1,6 @@
-## 左上统一悬浮窗
+## 右上统一悬浮窗
 
-OverlayApp 使用单一 UnifiedLivePanel 容纳战术卡、敌情和嵌入式 FullscreenTopBar，删除右侧独立敌情和顶隙独立工具栏的渲染入口。共用 sim 的位置与缩放，内容滚动，按当前视口和锚点限制可用高度与右边界。收起使用 hidden 保留子组件，避免丢失已应用参考方案。棋盘校准时保留工具区并提高容器层级，属性卡仍独立定位。
+OverlayApp 使用单一 UnifiedLivePanel 容纳战术卡、敌情和嵌入式 FullscreenTopBar，删除右侧独立敌情和顶隙独立工具栏的渲染入口。默认贴右上角（`right: 1.2%`、`top: 1.4%`、展开宽 `22.5%`），赛前 Ban 窗和 Boss 预测/伤害卡也默认右对齐并停靠在主面板左侧，互不覆盖。共用 sim 的位置与缩放，内容滚动，按当前视口和锚点限制可用高度与边界。手动拖拽后的坐标仍以左侧绝对位置保存并优先于默认锚点，重置布局恢复右上默认。收起使用 hidden 保留子组件，避免丢失已应用参考方案。棋盘校准时保留工具区并提高容器层级，属性卡仍独立定位。
 
 src/shared/overlay-panel.ts 定义显示功能清单与白名单归一化。主进程 overlay-prefs 与 UI phase-layout 共用规则，panelSections 的部分更新合并已有开关，panelCollapsed 单独持久化。Live Settings 通过原有偏好 IPC 即时同步；resetLayout 恢复展开和默认功能。显示开关与全局“启用战前推演”分开，沿用原后台推演与应用生命周期。
 

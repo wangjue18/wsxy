@@ -630,40 +630,52 @@ test('phase-layout: 5 阶段自动排布、A/B 混合规则与实机避让红线
   assert.equal(phaseMod.resolveOverlayPhase({ round: 14, phase: 'prep', decision: null }), 'boss_prep');
   assert.equal(phaseMod.resolveOverlayPhase({ round: 14, phase: 'battle', decision: null }), 'boss_combat');
 
-  // R9 休整：推演在左上可遮退出区（风格 A，右缘不碰首个盟约），敌情在右侧技能头像下方（top >= 39%，风格 B）
+  // 所有默认浮动面板统一贴右上：主面板 right=1.2%，宽卡停靠其左侧互不重叠
+  for (const phase of ['idle','prematch','decision','prep','combat','boss_prep','boss_combat']) {
+    for (const layout of Object.values(phaseMod.computePhaseLayout(phase))) {
+      assert.equal(layout.anchor.top, 1.4, `${phase}.${layout.id} 默认贴顶`);
+      assert.ok(layout.anchor.right !== undefined, `${phase}.${layout.id} 默认右对齐`);
+      assert.equal(layout.anchor.left, undefined, `${phase}.${layout.id} 不再保留左侧锚点`);
+      assert.equal(layout.anchor.bottom, undefined, `${phase}.${layout.id} 不再贴底`);
+      assert.equal(layout.anchor.centerX, undefined, `${phase}.${layout.id} 不再底部居中`);
+    }
+  }
   const combat = phaseMod.computePhaseLayout('combat');
   assert.equal(combat.enemy.anchor.width, 22.5);
-  assert.ok(combat.enemy.anchor.left + combat.enemy.anchor.width < 29.5);
+  assert.equal(combat.enemy.anchor.right, 1.2);
   const prep = phaseMod.computePhaseLayout('prep');
   assert.equal(prep.sim.visible, true);
   assert.equal(prep.sim.theme, 'tactical');
-  assert.ok((prep.sim.anchor.left ?? 0) + prep.sim.anchor.width <= 26.5, 'R9 推演卡不能碰顶部首个盟约');
+  assert.equal(prep.sim.anchor.right, 1.2, 'R9 推演卡默认贴右上');
+  assert.equal(prep.sim.anchor.width, 22.5);
   assert.equal(prep.enemy.visible, true);
   assert.equal(prep.enemy.theme, 'hud');
-  assert.ok((prep.enemy.anchor.top ?? 0) >= 39, '右侧敌情必须位于技能头像(y<=37%)下方');
+  assert.equal(prep.enemy.anchor.right, 1.2, '敌情合并进右上主面板');
 
-  // 悬赏决策：敌情滑到底部居中（风格 A），模拟隐藏
+  // 悬赏决策：内容仍在右上主面板，模拟隐藏
   const dec = phaseMod.computePhaseLayout('decision');
   assert.equal(dec.enemy.visible, true);
   assert.equal(dec.enemy.theme, 'tactical');
-  assert.equal(dec.enemy.anchor.centerX, true);
+  assert.equal(dec.enemy.anchor.right, 1.2);
+  assert.equal(dec.enemy.anchor.centerX, undefined);
   assert.equal(dec.sim.visible, false);
 
-  // R14 Boss 休整与作战：Boss 卡必须 top >= 17.5%（绝不遮首个盟约圆）且 left >= 8%（绝不遮最左 4 人头像）
+  // R14 Boss 休整与作战：Boss 卡在右上区域停靠主面板左侧，默认展开时互不覆盖
+  const panelLeft = 100 - prep.sim.anchor.right - prep.sim.anchor.width;
   const bp = phaseMod.computePhaseLayout('boss_prep');
   assert.equal(bp.boss_predict.visible, true);
-  assert.ok((bp.boss_predict.anchor.top ?? 0) >= 17.5, 'Boss 预测卡不能遮挡第一个盟约圆');
-  assert.ok((bp.boss_predict.anchor.left ?? 0) >= 8.0, 'Boss 预测卡不能遮挡最左 4 人头像');
+  assert.equal(bp.boss_predict.anchor.top, 1.4);
+  assert.ok(100 - bp.boss_predict.anchor.right <= panelLeft, 'Boss 预测卡在主面板左侧留出间隙');
   assert.equal(bp.enemy.theme, 'hud');
 
   const bc = phaseMod.computePhaseLayout('boss_combat');
   assert.equal(bc.boss_damage.visible, true);
-  assert.ok((bc.boss_damage.anchor.top ?? 0) >= 17.5, 'Boss 伤害条不能遮挡第一个盟约圆');
-  assert.ok((bc.boss_damage.anchor.left ?? 0) >= 8.0, 'Boss 伤害条不能遮挡最左 4 人头像');
+  assert.equal(bc.boss_damage.anchor.top, 1.4);
+  assert.ok(100 - bc.boss_damage.anchor.right <= panelLeft, 'Boss 伤害条在主面板左侧留出间隙');
   assert.equal(bc.boss_predict.visible, false);
   assert.equal(bc.ban_pool.visible, false, '进入对局后赛前 Ban 悬浮窗必须自动隐藏');
 
-  // 赛前阶段：有 banPool 时进入 prematch（含无 802 时 s2c:300 到达后的 round=0 idle 窗口），贴底左下显示 ban_pool
+  // 赛前阶段：有 banPool 时进入 prematch（含无 802 时 s2c:300 到达后的 round=0 idle 窗口），右上停靠 ban_pool
   const pmState = { round: 0, phase: 'prematch', banPool: { source: 'prematch', bonds: [{ id: 'iberiaShip' }], options: [] } };
   assert.equal(phaseMod.resolveOverlayPhase(pmState), 'prematch');
   const battlePreR1 = { round: 0, phase: 'idle', banPool: { source: 'battle', bonds: [{ id: 'iberiaShip' }], options: [] } };
@@ -672,9 +684,9 @@ test('phase-layout: 5 阶段自动排布、A/B 混合规则与实机避让红线
   assert.equal(phaseMod.resolveOverlayPhase({ round: 0, phase: 'idle', banPool: { source: 'battle', bonds: [], options: [] } }), 'idle');
   const pm = phaseMod.computePhaseLayout('prematch');
   assert.equal(pm.ban_pool.visible, true);
-  assert.equal(pm.ban_pool.anchor.top, undefined, '赛前 Ban 窗应贴底定位，避免窗口模式下下半截断');
-  assert.ok((pm.ban_pool.anchor.bottom ?? 99) <= 3, '赛前 Ban 窗必须贴近底边（bottom <= 3%）');
-  assert.ok((pm.ban_pool.anchor.left ?? 0) + pm.ban_pool.anchor.width <= 68.5, '赛前 Ban 窗右缘绝不能遮挡右侧地图/敌方领袖/特训敌人');
+  assert.equal(pm.ban_pool.anchor.top, 1.4, '赛前 Ban 窗贴右上区域');
+  assert.equal(pm.ban_pool.anchor.right, 24.9);
+  assert.ok(100 - pm.ban_pool.anchor.right <= panelLeft, '赛前 Ban 窗在主面板左侧留出间隙');
   assert.equal(pm.sim.visible, false);
   assert.equal(pm.enemy.visible, false);
   assert.equal(pm.boss_predict.visible, false);
