@@ -97,6 +97,25 @@ test('flat tactical scores return the quick budget to local search',async()=>{
   assert.deepEqual(mixed.scores,local.scores);
 });
 
+test('effective-bond targets add a targeted annealing chain without replacing broad exploration',async()=>{
+  const one=[{uid:1,x:2,y:2,dir:0}];
+  const move=[2,3,4].map(y=>({x:2,y}));
+  const sampled=[];
+  const result=await recommend({profile:'quick',board:one,legal:new Map([[1,move]]),
+    tacticalScore(units) {
+      const y=units[0].y;
+      return {combat:0,stack:y===4?20:0,targetStack:y===3?20:0};
+    },
+    evaluate:async(units,seeds)=>{
+      sampled.push(units[0].y);
+      return seeds.map(()=>({leaks:0,gains:{A:units[0].y===3?20:units[0].y===4?5:0}}));
+    }});
+  assert.equal(result.search.iterations,2400,'three broad chains plus one target-aware chain');
+  assert.ok(sampled.slice(1,3).includes(3),'target-aware leader must enter the first simulated batch');
+  assert.ok(sampled.slice(1,3).includes(4),'broad-stack leader must remain available');
+  assert.equal(result.stack.board[0].y,3);
+});
+
 test('IPC cancellation can interrupt the fast search before the next Live submission',async()=>{
   const controller=new AbortController();
   let evaluated=0, scored=0;

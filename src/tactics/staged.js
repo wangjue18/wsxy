@@ -1,12 +1,12 @@
 // Four matched pilot samples select candidates for full, matched-seed evaluation.
 // Uncertainty widens the shortlist. Exact ties do not retain every duplicate outcome.
-export function shortlistStages(scores, runs, {gain,guardOrder,minimum=8,maximum=16}) {
+export function shortlistStages(scores, runs, {gain,guardOrder,tieOrder=guardOrder,minimum=8,maximum=16}) {
   const guard=scores.toSorted(guardOrder);
-  const stack=scores.toSorted((a,b)=>gain(b)-gain(a)||guardOrder(a,b));
+  const stack=scores.toSorted((a,b)=>gain(b)-gain(a)||tieOrder(a,b));
   const safe=guard[0],best=stack[0];
   const loss=s=>Math.max((s.leaks-safe.leaks)/(best.leaks-safe.leaks||1),
     (gain(best)-gain(s))/(gain(best)-gain(safe)||1));
-  const balance=scores.toSorted((a,b)=>loss(a)-loss(b)||guardOrder(a,b));
+  const balance=scores.toSorted((a,b)=>loss(a)-loss(b)||tieOrder(a,b));
   const selected=new Set([scores[0]]);
   for(const list of [guard,stack,balance])for(const score of list.slice(0,2))selected.add(score);
   for(let i=0;selected.size<Math.min(minimum,scores.length);i++)

@@ -5,10 +5,18 @@ export const goals = [
   {combat:0.15, stack:2},
   {combat:0.75, stack:1}
 ];
+// When effective bonds are selected, keep the original three chains as a broad
+// exploration channel and add one chain driven by the target-aware stack proxy.
+// The cheap proxy misses some real layering interactions; replacing the broad
+// chains with it can lose good target layouts found by the original sampler.
+const targetedGoals = [...goals, {combat:0.15, stack:2, target:true}];
 const steps = {quick:600, normal:1600, deep:3600};
 const different = (a,b) => a.uid!==b.uid || a.x!==b.x || a.y!==b.y || a.dir!==b.dir;
 const distance = (a,b) => a.reduce((n,u,i)=>n+Number(different(u,b[i])),0);
-const value = (goal,s) => goal.combat*s.combat + goal.stack*s.stack - 0.4*s.changes;
+const value = (goal,s) => {
+  const stack = goal.target && Number.isFinite(s.targetStack) ? s.targetStack : s.stack;
+  return goal.combat*s.combat + goal.stack*stack - 0.4*s.changes;
+};
 
 function generator(seed) {
   let state = seed;
@@ -42,12 +50,15 @@ function proposal(board,movable,rules,random) {
 // Round-robin the three objectives. After each leader, try a small edit before
 // filling the rest with distinct layouts rather than nearly identical turns.
 function shortlist(pool,original,limit) {
-  const objectives = pool.some(row=>row.stack !== original.stack) ? goals : goals.slice(0,1);
-  const ranked = objectives.map(goal=>pool.toSorted((a,b)=>value(goal,b)-value(goal,a) || a.changes-b.changes));
+  const objectives = Number.isFinite(original.targetStack) ? targetedGoals : goals;
+  const changed = pool.some(row=>row.stack !== original.stack ||
+    (Number.isFinite(original.targetStack) && row.targetStack !== original.targetStack));
+  const activeObjectives = changed ? objectives : objectives.slice(0,1);
+  const ranked = activeObjectives.map(goal=>pool.toSorted((a,b)=>value(goal,b)-value(goal,a) || a.changes-b.changes));
   const choices = [];
   for (const [i,rows] of ranked.entries()) {
     const leader = rows[0];
-    if (leader && value(objectives[i],leader)>value(objectives[i],original) && !choices.includes(leader.board)) {
+    if (leader && value(activeObjectives[i],leader)>value(activeObjectives[i],original) && !choices.includes(leader.board)) {
       choices.push(leader.board);
     }
   }
@@ -92,7 +103,8 @@ export async function anneal({board,legal,rules,profile,score,signature,limit,si
   };
   const original = measure(board);
   let iterations = 0;
-  for (const [index,goal] of goals.entries()) {
+  const searchGoals = Number.isFinite(original.targetStack) ? targetedGoals : goals;
+  for (const [index,goal] of searchGoals.entries()) {
     const random = generator(1729 + index*1009);
     let current = original;
     const budget = steps[profile];

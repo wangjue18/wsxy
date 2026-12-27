@@ -40,6 +40,17 @@ test('selected effective bonds replace total layers as the live stack objective'
   assert.equal(unavailable.stack.board[0].y,3);
 });
 
+test('effective target ignores unused bonds when breaking stack ranking ties',()=>{
+  const safe=score(3,0,1,0,1);
+  const highUnused={...score(4,1,10,30,1),worst:2};
+  const fewestEdits={...score(5,1,10,0,0),worst:2};
+  assert.equal(rankLayouts([highUnused,safe,fewestEdits]).stack,highUnused);
+  const targeted=rankLayouts([highUnused,safe,fewestEdits],{bonds:['A']});
+  assert.equal(targeted.guard,safe);
+  assert.equal(targeted.stack,fewestEdits);
+  assert.equal(targeted.stack.byBond.B,0);
+});
+
 test('bond and average leak filters re-rank existing candidates without changing the guard result',()=>{
   const all=rankLayouts(scores);
   assert.equal(all.guard,safe);assert.equal(all.stack,max);

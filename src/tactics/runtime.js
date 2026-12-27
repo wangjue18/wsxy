@@ -287,8 +287,9 @@ export async function analyze(runtime, snapshot, {profile='normal', locked=[], a
   const compact = snapshot.board.map(({uid,x,y,dir,name})=>({uid,x,y,dir,name}));
   const routes = waveLanes(base.spec,runtime.ctx.ds,runtime.geometry);
   const geometry = {...routes,offset,map,raw,geometry:runtime.geometry};
+  const knownTargets = (Array.isArray(targetBonds)?targetBonds:[]).filter(id=>Object.hasOwn(raw.bonds,id));
   const tacticalScore = routes && createTacticalScore({...geometry,loadouts:[...loadouts.values()],
-    player:base.spec.players[0]});
+    player:base.spec.players[0],targetBonds:knownTargets});
   let bench = [], roster, scoreRoster;
   if (allowBench && !simulateOnly && snapshot.isSelf!==false && snapshot.bench?.length) {
     if (validBench(snapshot,runtime.handSize,raw) && snapshot.bench.every(register)) {
@@ -302,7 +303,7 @@ export async function analyze(runtime, snapshot, {profile='normal', locked=[], a
           const loaded = loadouts.get(uid);
           return {...loaded,fields:{...loaded.fields,bondList:members.get(uid)}};
         });
-        return createTacticalScore({...geometry,loadouts:team,player:{units,bonds},compareRosters:true});
+        return createTacticalScore({...geometry,loadouts:team,player:{units,bonds},compareRosters:true,targetBonds:knownTargets});
       };
     } else assumptions.push('备战区格位或干员数据不完整，本次仅调整场上干员');
   }
@@ -314,7 +315,6 @@ export async function analyze(runtime, snapshot, {profile='normal', locked=[], a
     onSamples(structuredClone({board,seeds,runs}));
     return runs;
   } : runEvaluate;
-  const knownTargets = (Array.isArray(targetBonds)?targetBonds:[]).filter(id=>Object.hasOwn(raw.bonds,id));
   // A selected, valid bond with no pilot gains still means zero, not "all bonds".
   const evaluate = knownTargets.length ? async (...args) => (await baseEvaluate(...args)).map(run=>({
     ...run,gains:{...Object.fromEntries(knownTargets.map(id=>[id,0])),...run.gains},

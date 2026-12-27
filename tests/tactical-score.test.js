@@ -45,13 +45,13 @@ const def = {
   stats:{maxHp:2000,def:350,atk:400,aspd:100,bat:1,blockCnt:1},
   attackKind:'melee',rangeGrid:[[0,0],[0,1]],bonds:['A'],tier:3,raw:{garrisonIds:[]}
 };
-function scorer(units,{lane=ground,items=[],garrisons={},equipment={},high=[],transfers=[]}={}) {
+function scorer(units,{lane=ground,items=[],garrisons={},equipment={},high=[],transfers=[],targetBonds=[]}={}) {
   const map=new Map(ground.cells.map(k=>['9,'+k%cols,high.includes(k)?'ranged':'melee']));
   const player={bonds:{A:{active:true},B:{active:true},C:{active:false},D:{active:true}},
     units:units.map((_,i)=>({uid:i,items:items[i]}))};
   const loadouts=units.map((d,i)=>({uid:i,def:{...def,...d},fields:{bondList:transfers[i]}}));
   return createTacticalScore({lanes:[lane],cols,offset,map,geometry,loadouts,player,
-    raw:{garrisons,items:equipment,bonds:{D:{noStack:true}}}});
+    raw:{garrisons,items:equipment,bonds:{D:{noStack:true}}},targetBonds});
 }
 test('covering the blocker with damage, healing and backup increases tactical value',()=>{
   const score=scorer([{},{attackKind:'heal'},{}]);
@@ -92,4 +92,28 @@ test('directional and row traits count only active loadout bonds, and kill cover
   const kills=scorer([trait],{garrisons:{g}});
   assert.equal(kills([pose(2,5)]).stack,4);
   assert.equal(kills([pose(3,5)]).stack,0);
+});
+
+test('effective-bond targets add a target-aware stack proxy without removing broad exploration',()=>{
+  const trait={raw:{garrisonIds:['g']}};
+  const kill={effectType:'ADD_BOND',bbStr:{garrison_event_key:'gar_event_enemykilled_inrange',bond_id:'A,B'},
+    bb:{bond_add_count:3,max_add_count_per_battle:20}};
+  const positions=[pose(2,5)];
+  const all=scorer([trait],{garrisons:{g:kill},targetBonds:[]})(positions);
+  const onlyA=scorer([trait],{garrisons:{g:kill},targetBonds:['A']})(positions);
+  const onlyB=scorer([trait],{garrisons:{g:kill},targetBonds:['B']})(positions);
+  const unrelated=scorer([trait],{garrisons:{g:kill},targetBonds:['arcaneShip']})(positions);
+  assert.ok(all.stack>0);
+  assert.equal(all.stack,onlyA.targetStack+onlyB.targetStack);
+  assert.equal(onlyA.stack,all.stack,'broad stack proxy stays available for exploration');
+  assert.ok(onlyA.targetStack>0 && onlyA.targetStack<all.stack);
+  assert.equal(unrelated.targetStack,0);
+  assert.equal(onlyA.combat,all.combat,'target bonds must not distort the combat proxy');
+  const row={bbStr:{add_method:'same_row',bond:'A,C'},bb:{multi:2}};
+  const lineup=[pose(2,5),pose(2,6),pose(2,4)];
+  const rowAll=scorer([trait,{},{}],{garrisons:{g:row}})(lineup);
+  const rowA=scorer([trait,{},{}],{garrisons:{g:row},targetBonds:['A']})(lineup);
+  const rowC=scorer([trait,{},{}],{garrisons:{g:row},targetBonds:['C']})(lineup);
+  assert.equal(rowA.targetStack,rowAll.stack);
+  assert.equal(rowC.targetStack,0);
 });

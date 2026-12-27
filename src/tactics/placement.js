@@ -176,7 +176,9 @@ export function rankLayouts(scores,{bond='',bonds=[],cap='any'}={},display=true)
   const guard = scores.toSorted(guardOrder)[0];
   const target=bonds.length?bonds:(bond?[bond]:[]);
   const gain = score=>targetGain(score,target);
-  const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || b.layers-a.layers;
+  // With effective bonds selected, unselected layers must not win tie-breaks.
+  // Keep total layers only for the default all-bond objective.
+  const order = (a,b)=>gain(b)-gain(a) || a.leaks-b.leaks || a.worst-b.worst || (target.length?0:b.layers-a.layers);
   const ranked = scores.filter(s=>meetsRiskCap(s,scores[0],guard,cap)).sort((a,b)=>order(a,b) || fewestEdits(a,b));
   const best = ranked[0];
   const stack = ranked.find(x=>x!==guard && x.swaps===best.swaps && order(x,best)===0 && (display || x.changes===best.changes)) || best;
@@ -186,7 +188,7 @@ export function rankLayouts(scores,{bond='',bonds=[],cap='any'}={},display=true)
     (s.leaks-safe.leaks)/(best.leaks-safe.leaks || 1),
     (gain(best)-gain(s))/(gain(best)-gain(safe) || 1)
   );
-  const balance=ranked.toSorted((a,b)=>loss(a)-loss(b) || guardOrder(a,b))[0];
+  const balance=ranked.toSorted((a,b)=>loss(a)-loss(b) || (target.length?fewestEdits(a,b):guardOrder(a,b)))[0];
   return { guard, stack, balance, same:guard === stack, eligible:ranked.length, bond, bonds:target, cap,
     alternative:guard === stack ? ranked[1] || null : null };
 }
@@ -305,8 +307,11 @@ export async function recommend({ board, summons = [], legal, locked = [], profi
   let complete=scores;
   if(staged&&pilot<n){
     onPartial(summarize([...scores],true));
+    const targetTieOrder=validTargets.length
+      ? (a,b)=>targetGain(b,validTargets)-targetGain(a,validTargets) || fewestEdits(a,b)
+      : guardOrder;
     const finalists=shortlistStages(scores,samples,{
-      gain:score=>targetGain(score,validTargets),guardOrder,
+      gain:score=>targetGain(score,validTargets),guardOrder,tieOrder:targetTieOrder,
       minimum:Math.min(8,scores.length),maximum:Math.min(16,scores.length),
     });
     complete=[];
