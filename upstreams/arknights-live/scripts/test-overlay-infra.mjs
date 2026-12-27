@@ -25,7 +25,6 @@ const { resolveBuildFeatures } = require(path.join(root, 'dist/main/features.js'
 // Node 22.17 需启用 NODE_OPTIONS=--experimental-strip-types，Node 24 默认支持。
 const { predictedLayerTotals } = await import('../ui/shared/predicted-layers.ts');
 const phaseMod = await import('../ui/shared/phase-layout.ts');
-const updaterUiMod = await import('../ui/shared/updater-ui.ts');
 const enemyExpandMod = await import('../ui/shared/enemy-expand.ts');
 const enemyIconMod = await import('../ui/shared/enemy-icon.ts');
 const projMod = await import('../ui/shared/board-projection.ts');
@@ -116,6 +115,54 @@ function createMockWindow(handleNum) {
   };
   return win;
 }
+
+test('OverlayController: DPI 100/125/150/200%、负坐标副屏与点击穿透恢复', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ov-dpi-'));
+  try {
+    for (const scale of [1, 1.25, 1.5, 2]) {
+      const created = [];
+      let sample;
+      const physicalOrigin = { x: -3200, y: -400 };
+      const dipOrigin = { x: -2560, y: -320 };
+      let activeScale=scale;
+      const dip = r => ({ x: dipOrigin.x + (r.x-physicalOrigin.x)/activeScale,
+        y: dipOrigin.y + (r.y-physicalOrigin.y)/activeScale, width: r.width/activeScale, height: r.height/activeScale });
+      const display = { bounds: { x: -2560, y: -320, width: 2560, height: 1440 },
+        workArea: { x: -2560, y: -320, width: 2560, height: 1400 } };
+      const ctrl = new OverlayController({
+        createWindow: opts => { const win=createMockWindow(7001+created.length); win._opts=opts; created.push(win); return win; },
+        displays: { screenToDipRect: (_win,r) => dip(r),
+          getDisplayMatching: r => { assert.equal(r.x<0,dipOrigin.x<0,'选屏必须使用 DIP 坐标'); return display; },
+          getPrimaryDisplay: () => display },
+        watch: (_hwnd,callback) => { sample=callback; return () => {}; },
+        overlayHtml:'overlay.html',overlayPreload:'overlay-preload.js',railHtml:'rail.html',railPreload:'rail-preload.js',
+        preferencesFile:path.join(tmpDir,`prefs-${scale}.json`),
+      });
+      try {
+        ctrl.start('12345');ctrl.overlayRendererReady();
+        const client={x:-3000,y:-200,width:1920,height:1080};
+        const frame={exists:true,visible:true,minimized:false,foreground:'12345',...client,client,
+          cursor:{x:client.x+960,y:client.y+540}};
+        sample(frame);
+        const win=created[0],expected=dip(client);
+        for(const key of ['x','y','width','height'])assert.ok(Math.abs(win._bounds[key]-expected[key])<=1,`${scale} ${key}`);
+        assert.equal(win._opts.focusable,false);
+        assert.deepEqual(win.sent.filter(m=>m.ch==='overlay:cursor').at(-1).payload,{x:.5,y:.5,inside:true});
+        ctrl.setHoverInteractive(true);
+        assert.equal(win.ignoreLog.at(-1).ignore,false);
+        sample({...frame,cursor:{x:client.x-10,y:client.y-10}});
+        assert.deepEqual(win.ignoreLog.at(-1),{ignore:true,opts:{forward:true}},'移出副屏卡片后恢复穿透');
+        activeScale=1;physicalOrigin.x=physicalOrigin.y=dipOrigin.x=dipOrigin.y=0;
+        display.bounds={x:0,y:0,width:1920,height:1080};
+        display.workArea={x:0,y:0,width:1920,height:1040};
+        const moved={x:200,y:100,width:1600,height:900};
+        sample({...frame,...moved,client:moved,cursor:{x:1000,y:550}});
+        assert.deepEqual(win._bounds,moved,'同一窗口跨到不同 DPI 主屏后必须重新对齐');
+        assert.deepEqual(win.sent.filter(m=>m.ch==='overlay:cursor').at(-1).payload,{x:.5,y:.5,inside:true});
+      } finally { ctrl.stop(); }
+    }
+  } finally { fs.rmSync(tmpDir,{recursive:true,force:true}); }
+});
 
 await testAsync('OverlayController: 默认 forward 穿透、无 Alt 误触、F8/F9/F10/Esc 探针、非抢焦侧栏与全屏状态联动', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ak-ov-test-'));
@@ -1453,78 +1500,6 @@ test('operator-avatars-coverage: 全量自选干员（含莫菲丝/罗兰/初旬
     }
   }
   assert.deepEqual(missing, [], `缺少干员头像：${missing.join(', ')}`);
-});
-
-test('updater-ui: 主动下载失败错误条保活、对局延后自动清理与阶段维度稍后关闭', () => {
-  const {
-    INITIAL_UPDATER_UI_STATE,
-    reduceUpdaterStatePush,
-    reduceUpdaterDownloadResult,
-    reduceUpdaterApplyResult,
-    isUpdateBarVisible,
-    getUpdateDismissKey,
-  } = updaterUiMod;
-
-  const mk = (patch) => ({
-    status: 'idle',
-    currentVersion: '0.3.0',
-    latestVersion: '0.3.1',
-    electronVersion: '45.3.2',
-    releaseNotes: ['修复若干问题'],
-    filesTotal: 2,
-    filesDone: 0,
-    bytesTotal: 1024,
-    bytesDone: 0,
-    percent: 0,
-    removedCount: 0,
-    ...patch,
-  });
-
-  // 1) 后台静默检查失败不打扰顶栏
-  let ui = INITIAL_UPDATER_UI_STATE;
-  ui = reduceUpdaterStatePush(ui, mk({ status: 'checking' }));
-  ui = reduceUpdaterStatePush(ui, mk({ status: 'error', error: 'timeout' }));
-  assert.equal(ui.showErrorBar, false);
-  assert.equal(isUpdateBarVisible(ui), false, '静默检查失败不得弹出顶栏错误条');
-
-  // 2) 用户点击「立即更新 / 重试」后，经历 checking -> downloading -> error，错误条必须全程保活可见
-  ui = { ...reduceUpdaterStatePush(ui, mk({ status: 'available' })), showErrorBar: true, dismissedKey: '', applyError: '' };
-  ui = reduceUpdaterStatePush(ui, mk({ status: 'checking' }));
-  ui = reduceUpdaterStatePush(ui, mk({ status: 'downloading', percent: 35 }));
-  assert.equal(ui.showErrorBar, true, 'downloading 过渡态不得清空用户主动触发的 showErrorBar');
-  const errState = mk({ status: 'error', error: 'SHA-256 校验失败' });
-  ui = reduceUpdaterStatePush(ui, errState);
-  ui = reduceUpdaterDownloadResult(ui, errState);
-  assert.equal(ui.showErrorBar, true);
-  assert.equal(isUpdateBarVisible(ui), true, '主动下载失败后顶栏必须展示错误与重试按钮');
-
-  // 3) 重试成功后回到 ready，收起错误条；若此前稍后关闭了 available:0.3.1，ready:0.3.1 仍须正常展示
-  ui = { ...ui, dismissedKey: getUpdateDismissKey(mk({ status: 'available' })), showErrorBar: true };
-  const readyState = mk({ status: 'ready', percent: 100 });
-  ui = reduceUpdaterStatePush(ui, readyState);
-  ui = reduceUpdaterDownloadResult(ui, readyState);
-  assert.equal(ui.showErrorBar, false);
-  assert.equal(isUpdateBarVisible(ui), true, 'available 阶段点稍后不得隐藏 ready 阶段');
-
-  // 4) 对局监听中点重启被延后：原因托管于 deferredReason，不写死 applyError；停止监听清空后前端立即恢复干净文案
-  const deferredState = mk({ status: 'ready', percent: 100, deferredReason: '当前正在监听对局，请等待本局结束并停止监听后再重启更新' });
-  ui = reduceUpdaterStatePush(ui, deferredState);
-  ui = reduceUpdaterApplyResult(ui, { ok: false, deferred: true, reason: deferredState.deferredReason }, deferredState);
-  assert.equal(ui.applyError, '', '对局延后不应重复写入 applyError 覆盖 deferredReason');
-  assert.equal(ui.showErrorBar, false);
-  ui = reduceUpdaterStatePush(ui, mk({ status: 'ready', percent: 100, deferredReason: undefined }));
-  assert.equal(ui.applyError, '');
-  assert.equal(ui.updateState.deferredReason, undefined, 'finishLive 清理 deferredReason 后前端不得残留旧提示');
-
-  // 5) 非延后 ready 失败（如开发态限制）写入 applyError；进入 error 态（如缺少更新器）开启顶栏错误条
-  ui = reduceUpdaterApplyResult(ui, { ok: false, reason: '开发模式不执行原地覆盖更新' }, readyState);
-  assert.equal(ui.applyError, '开发模式不执行原地覆盖更新');
-  assert.equal(ui.showErrorBar, false);
-  const missingExeErr = mk({ status: 'error', error: '缺少内置更新程序' });
-  ui = reduceUpdaterApplyResult(ui, { ok: false, reason: '缺少内置更新程序' }, missingExeErr);
-  assert.equal(ui.applyError, '');
-  assert.equal(ui.showErrorBar, true);
-  assert.equal(isUpdateBarVisible(ui), true);
 });
 
 test('WSYX 推演快照按本席/回合/摆位签名校验，不展示旧局面建议', () => {

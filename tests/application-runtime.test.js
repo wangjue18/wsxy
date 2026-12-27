@@ -9,12 +9,13 @@ import {layout} from '../src/tactics/runtime.js';
 import {timeline} from '../src/tactics/replay.js';
 import {boardSignature} from '../src/tactics/overlay-live.js';
 
-test('applying a partial plan freezes feed recomputation, release refreshes it, teammates only simulate',
+test('application freezes edits, release refreshes, a new round clears it and teammates only simulate',
  {skip:!process.env.WSYX_TEST_LIVE,timeout:45000},async()=>{
  const dir=await mkdtemp(join(tmpdir(),'apply-feed-'));
  const feedDir=join(dir,'.wsyx');await mkdir(feedDir);
  const file=resolve('upstreams/arknights-live/scripts/fixtures/records/fixture-v3_1_1-multi-full.jsonl');
- let entry=structuredClone(timeline(layout(process.env.WSYX_TEST_LIVE),file).find(r=>!r.effect&&r.entry.round===1).entry);
+ const rounds=timeline(layout(process.env.WSYX_TEST_LIVE),file);
+ let entry=structuredClone(rounds.find(r=>!r.effect&&r.entry.round===1).entry);
  let mate=null;
  const write=(name,data)=>{const path=join(feedDir,name);writeFileSync(path+'.tmp',JSON.stringify(data));renameSync(path+'.tmp',path)};
  const beat=()=>{
@@ -46,7 +47,15 @@ test('applying a partial plan freezes feed recomputation, release refreshes it, 
   await waitFor(e=>e.type==='released'&&e.requestId===12);
   const refreshed=await waitFor(e=>e.type==='view'&&e.revision>applied.revision);
   assert.equal(refreshed.board.find(u=>u.uid===entry.snapshot.board[0].uid).dir,entry.snapshot.board[0].dir);
-  session.command('cancel',{revision:refreshed.revision});
+  const another=await waitFor(e=>e.type==='partial'&&e.revision===refreshed.revision);
+  session.command('apply',{revision:another.revision,plan:'guard',requestId:13,
+    layoutSignature:boardSignature(another.result.guard.board)});
+  await waitFor(e=>e.type==='applied'&&e.requestId===13);
+  entry=structuredClone(rounds.find(r=>!r.effect&&r.entry.round===2).entry);beat();
+  const nextRound=await waitFor(e=>e.type==='view'&&e.round===2&&e.revision>another.revision);
+  session.command('apply',{revision:another.revision,plan:'guard',requestId:14});
+  await waitFor(e=>e.type==='applyRejected'&&e.requestId===14);
+  session.command('cancel',{revision:nextRound.revision});
   mate={...structuredClone(entry.snapshot),isSelf:false,seat:entry.seat===1?2:1};
   beat();
   const simulation=await waitFor(e=>e.type==='result'&&e.result.simulationOnly);
