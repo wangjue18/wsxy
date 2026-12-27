@@ -12,13 +12,15 @@ import { auditPredictions,compareForecast } from './prediction.js';
 import { forecast } from './forecast.js';
 import { profiles, DEFAULT_PROFILE } from './placement.js';
 import { buildEquipmentSources } from './equipment-tracker.js';
+import {liveInputKey,liveInfoKey,latestSnapshot,LIVE_SETTLE_MS} from './live-input.js';
 
 const stateDirectory=process.env.WSYX_STATE_DIR||join(homedir(),'.wsyx');
 let paths, lastSearch, rows=[], current, runtime, active, timer, fingerprint, notice;
 let profile=DEFAULT_PROFILE, allowBench=true, revision=0, selected=0, locks=[];
 let targetBonds=[];
+let autoTimer=null, latestEntry=null, infoFingerprint=null;
 const send = (type, data={})=>{ if (process.connected) process.send({type,revision,...data}); };
-const cancel = ()=>{ active?.abort(); active=null; };
+const cancel = ()=>{ clearTimeout(autoTimer);autoTimer=null;active?.abort(); active=null; };
 const canBattle = entry=>!!entry.snapshot?.board.length;
 const runtimes=new Map();
 
@@ -71,7 +73,7 @@ async function validateWinners({bond,cap}) {
   } finally {if (active===controller) active=null;}
 }
 
-async function select(index) {
+async function select(index,{autoRun=true}={}) {
   const row=rows[index];
   const inheritedLocks=releaseLocks && releaseLocks.scope===currentScope ? releaseLocks.ids : [];
   releaseLocks=null;
@@ -86,7 +88,7 @@ async function select(index) {
   send('loading',{index});
   if (!runtimes.has(entry.gameVersion)) runtimes.set(entry.gameVersion,loadRuntime(paths,entry.gameVersion));
   const rt=await runtimes.get(entry.gameVersion);
-  if (revision!==job) return;
+  if (revision!==job) return false;
   const ctx=makeContext(rt,entry);
   const {round,seat,gameVersion,options,commandChoices,inventory}=entry;
   const {effect,uid,advanced,outcome}=row;
@@ -97,12 +99,51 @@ async function select(index) {
   const board=entry.snapshot?.board.map(({uid,name,charId,x,y,dir})=>({uid,name,charId,x,y,dir})) || [];
   const summons=entry.snapshot?.summons || [];
   const pinned=summons.map(s=>s.ownerUid);
-  send('view',{support,hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),
+  infoFingerprint=liveInfoKey(entry);
+  send('view',{support,autoPending:!autoRun&&canBattle(entry),message:!autoRun&&canBattle(entry)?'局面同步中，稳定后自动推演…':undefined,
+    hasReview:!!row.review,bossReady:!timer && !effect && round>=14 && supportsBoss(paths),...prepareWaves(entry,ctx),
     equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items),index,round,seat,gameVersion,ctx,effect,uid,advanced,profile,targetBonds:[...targetBonds],
     allowBench,benchSize:entry.snapshot?.bench?.length || 0,locked:[...locks],board,summons,pinned,inventory,
     hasOutcome:!!outcome?.length,offers:options.length?options:commandChoices});
   // Event bookmarks open on the pre-use forecast. Avoid running a battle unless requested there.
-  if (!effect && canBattle(entry)) await simulate();
+  if (autoRun && !effect && canBattle(entry)) await simulate();
+  return true;
+}
+
+function refreshIntel(entry) {
+  if(!current||!runtime)return;
+  const key=liveInfoKey(entry);
+  if(key===infoFingerprint)return;
+  const ctx=makeContext(runtime,entry);
+  // Keep the simulation's original entity order for this revision. Fresh UI
+  // information must not invalidate the search or an applied reference.
+  current={...current,entry:{...entry,snapshot:latestSnapshot(current.entry.snapshot,entry.snapshot)}};
+  rows[selected]=current;
+  infoFingerprint=key;
+  send('intel',{...prepareWaves(entry,ctx),ctx,inventory:entry.inventory,
+    offers:entry.options.length?entry.options:entry.commandChoices,
+    equipmentSources:buildEquipmentSources(runtime.raw,ctx.level,ctx.items)});
+}
+
+function followEntry(session,entry,scope) {
+  currentScope=scope;latestEntry=entry;
+  if(applied?.scope===scope){refreshIntel(entry);return;}
+  applied=null;
+  const key=liveInputKey(session,entry);
+  if(fingerprint===key){refreshIntel(entry);return;}
+  fingerprint=key;notice=null;
+  const changedAt=Date.now();
+  rows=[{entry}];
+  select(0,{autoRun:false}).then(ready=>{
+    if(!ready||fingerprint!==key)return;
+    refreshIntel(latestEntry);
+    if(!canBattle(current.entry))return;
+    const job=revision;
+    autoTimer=setTimeout(()=>{
+      autoTimer=null;
+      if(revision===job&&fingerprint===key&&!applied)void simulate();
+    },Math.max(0,changedAt+LIVE_SETTLE_MS-Date.now()));
+  }).catch(err=>{if(fingerprint===key)clearFeed(err.message);});
 }
 
 function clearFeed(message) {
@@ -112,6 +153,7 @@ function clearFeed(message) {
   if(applied)send('released');
   revision++;
   applied=null;currentScope=null;releaseLocks=null;lastSearch=null; current=null; rows=[]; fingerprint=null;
+  latestEntry=null;infoFingerprint=null;
   send('waiting',{message});
 }
 const teammateFile=join(stateDirectory,'overlay-teammate.json');
@@ -134,26 +176,15 @@ function teammateEntry(snapshot) {
 function poll() {
   const teammate=readTeammate();
   if (teammate) {
-    applied=null;currentScope='teammate';
-    const key='teammate:'+JSON.stringify(teammate);
-    if (fingerprint===key) return;
-    fingerprint=key; notice=null;
-    rows=[{entry:teammateEntry(teammate)}];
-    select(0).catch(err=>{if (fingerprint===key) clearFeed(err.message);});
+    const entry=teammateEntry(teammate);
+    followEntry('teammate',entry,JSON.stringify(['teammate',entry.round,entry.seat,entry.mapId,entry.gameVersion]));
     return;
   }
   try {
     const {session,entry}=readFeed(join(stateDirectory,'current.json'));
     if (!entry) return clearFeed('等待本席进入休整期');
     const scope=JSON.stringify([session,entry.round,entry.seat,entry.mapId,entry.gameVersion]);
-    currentScope=scope;
-    if(applied?.scope===scope)return;
-    applied=null;
-    const key=JSON.stringify([session,entry]);
-    if (fingerprint===key) return;
-    fingerprint=key; notice=null;
-    rows=[{entry}];
-    select(0).catch(err=>{if (fingerprint===key) clearFeed(err.message);});
+    followEntry(session,entry,scope);
   } catch (err) {
     clearFeed(err.code==='ENOENT'?'等待内置 Arknights Live 导出局面，请先在「模块管理」启动内置程序':err.message);
   }

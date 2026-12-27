@@ -190,6 +190,8 @@ export function nextOverlay(previous, event, now = Date.now()) {
   let next = revision === previous.revision ? { ...previous, updatedAt: now }
     : { ...withRevision(revision), updatedAt: now };
   switch (type) {
+    case 'intel':
+      return {...next,intel:intelFromEvent(event)??next.intel};
     case 'loading':
       return { ...next, status: 'loading', message: '战术服务已切换局面，正在准备推演…', progress: undefined, result: undefined };
     case 'view':
@@ -199,7 +201,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         const unitMeta = Object.fromEntries(units.filter(u => u && Number.isInteger(u.uid)).map(u => [u.uid,
           { name: u.name || `#${u.uid}`, charId: u.charId || '' }]));
       return {
-        ...next, status: 'loading', message: '战术服务正在推演当前摆位…',
+        ...next, status: 'loading', message: event.message || '战术服务正在推演当前摆位…',
         round: event.round, seat: event.seat, gameVersion: event.gameVersion, profile: event.profile,
         ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         boardSignature: boardSignature(event.board),

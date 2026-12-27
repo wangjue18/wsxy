@@ -231,7 +231,7 @@ function forecasts(view,command) {
     reveal.append(el('span',effect+'使用前 · '+(view.hasOutcome?'结果已隐藏':'无可靠后续记录')),observe);
     box.append(reveal);
   }
-  if (offers?.length) box.append(el('p','当前已公开选项　'+offers.join('、'),'tip'));
+  const offerLine=el('p',undefined,'tip');box.append(offerLine);
   const shortcuts=el('details',undefined,'shortcuts');
   const routes=group('target-routes');
   let desired='';
@@ -241,6 +241,9 @@ function forecasts(view,command) {
   box.append(group('toolbar',chooser,label),routes,shortcuts,report,el('p','包含未持有道具的假设推演。库存、抽取权重和随机选择可能影响结果。'+
     (ctx.rosterKnown?'':'当前名单不完整。')+(ctx.warning||'')),list);
   function update() {
+    held.clear();for(const item of view.inventory)held.add(effectName(item.name));
+    offerLine.hidden=!view.offers?.length;
+    offerLine.textContent='当前已公开选项　'+(view.offers||[]).join('、');
     list.replaceChildren();
     const wanted=new Set([...(view.plan?.wanted||[]),...(view.plan?.equipment||[])]);
     const pool=new Set([...ctx.cards,...ctx.items,...ctx.units].map(c=>c.name));
@@ -508,12 +511,19 @@ export function createTactics(api,message,getState=()=>({})) {
       pane.hidden=tab!=='battle'; fc.box.hidden=tab!=='forecast';
     }
     const info=el('small',(follow?'实时 · ':'')+'第 '+round+' 回合 · '+seat+'P · '+(ctx.level??'—')+' 本 · '+gameVersion);
-    body.replaceChildren(group('segments',a,b,info),wavePanel(view),panel,review.box,pane,fc.box);
+    let waveBox=wavePanel(view);
+    let refreshTarget=()=>{};
+    const intel=m=>{
+      Object.assign(ctx,m.ctx);
+      for(const key of ['waves','tips','shopTargets','inventory','offers'])if(m[key]!==undefined)view[key]=m[key];
+      const next=wavePanel(view);waveBox.replaceWith(next);waveBox=next;refreshTarget();fc.refresh();
+    };
+    body.replaceChildren(group('segments',a,b,info),waveBox,panel,review.box,pane,fc.box);
     if (!follow) tab=view.effect || !board.length ? 'forecast' : 'battle';
     switchTab(tab);
     if (!board.length) {
       if (round<14) pane.append(group('card',el('h2','当前局面无法推演'),el('p','需要本席普通回合的战前阵容、地图及波次。首领回合暂不支持自动摆位。')));
-      return {observed:fc.observed,audit:fc.audit,settled:review.settled,bossReport:review.bossReport};
+      return {intel,observed:fc.observed,audit:fc.audit,settled:review.settled,bossReport:review.bossReport};
     }
     const locks=new Set();
     const choose=select('推演档位',Object.entries(profiles).map(([key,p])=>[key,
@@ -538,18 +548,26 @@ export function createTactics(api,message,getState=()=>({})) {
     lockList.append(pins,el('p','切换局面会重置手动锁定。'));
     const run=btn('重新推演',start,'primary'), cancel=btn('取消',()=>send('cancel'));
     cancel.hidden=true;
-    const target=select('预演波次',[[String(round),'本轮 R'+round],...view.waves
+    const targetOptions=()=>[[String(round),'本轮 R'+round],...view.waves
       .filter(w=>w.round>round && w.round<=13 && !w.boss && w.actions.length)
-      .map(w=>[String(w.round),'预演 R'+w.round+' '+w.label])],round,()=>start());
+      .map(w=>[String(w.round),'预演 R'+w.round+' '+w.label])];
+    const target=select('预演波次',targetOptions(),round,()=>start());
+    refreshTarget=()=>{
+      const selected=target.value,options=targetOptions();
+      target.replaceChildren(...options.map(([id,label])=>new Option(label,id)));
+      target.value=options.some(([id])=>id===selected)?selected:String(round);
+    };
     function start(){send('run',{target:Number(target.value),locked:[...locks],allowBench:allowBench.checked,profile:choose.value});}
     control.append(target,choose,benchLabel,run,cancel);
     pane.append(control,lockList,status,output);
+    if(view.autoPending)status.append(el('p','局面同步中，稳定后自动推演…'));
     if (view.effect) {
       run.textContent='开始推演';
       status.append(el('p','使用道具前的局面，点击开始推演可比较这时的摆位。'));
     }
     const busy=on=>{run.disabled=on;cancel.hidden=!on;};
     return {
+      intel,
       observed:fc.observed,audit:fc.audit,settled:review.settled,bossReport:review.bossReport,
       progress(m) {
         busy(true);
