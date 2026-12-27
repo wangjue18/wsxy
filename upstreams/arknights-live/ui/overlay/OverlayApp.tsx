@@ -997,8 +997,8 @@ export function OverlayApp() {
             assetsBase={assetsBase}
             onSelectTab={(t) => setActiveModal(t)}
             onClose={() => setActiveModal(null)}
-            onRerunSim={() => {
-              void api?.wsyxTacticsRun();
+            onRerunSim={bonds => {
+              void api?.wsyxTacticsRun(bonds ? { bonds } : undefined);
             }}
           />
         </>

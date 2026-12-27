@@ -1,3 +1,9 @@
+## 有效词条编辑状态
+
+WsyxTacticsWidget 与 WsyxTacticsDetail 在结果分支外共用 BondControls/EffectiveBonds。草稿按 revision 隔离，以提交前的服务端选择为基准；逐项点击只修改草稿，“按所选重算”显式调用重算接口。服务端确认已提交目标时保留确认期间产生的新修改。PlanView 继续使用结果自己的 targetBonds 计算显示分数。
+
+overlay-live 在顶层保存同 revision 的 bondChoices 并合并新样本选项，progress 清理旧结果时保留选项；view 切换局面重置选项。QuickModalLayer 透传 bonds 参数到 wsyxTacticsRun，空数组明确表示全部。
+
 ## 实时触发与情报更新
 
 live-input.js 分离 liveInputKey 与 liveInfoKey。前者只比较自动摆阵依赖，归一化实体集合顺序，保留指令和波次动作顺序，并按产品要求排除经济字段；后者比较完整情报。worker 对战斗变化等待 900ms 稳定窗口，同步使用 revision 与输入指纹防止过期任务启动。手动执行立即取消等待并开始，取消、应用和断开也清理定时器。

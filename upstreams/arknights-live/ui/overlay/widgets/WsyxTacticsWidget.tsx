@@ -186,6 +186,56 @@ function BoardPreview({ result, plan, assetsBase, display }: {
   );
 }
 
+function EffectiveBonds({ tactics, onRerun }: {
+  tactics: WsyxTacticsState;
+  onRerun: (bonds?: string[]) => void;
+}) {
+  const committed = tactics.targetBonds ?? tactics.result?.targetBonds ?? [];
+  const selectionKey = (ids: string[]) => JSON.stringify([...ids].sort());
+  const committedKey = selectionKey(committed);
+  const [edit, setEdit] = useState<{ base: string; targets: string[]; submitted?: string } | null>(null);
+  // Acknowledging one submission must not discard edits made while it was in flight.
+  const activeEdit = edit?.base === committedKey || edit?.submitted === committedKey ? edit : null;
+  const targets = activeEdit ? activeEdit.targets : committed;
+  const dirty = selectionKey(targets) !== committedKey;
+  const names = tactics.bondNames ?? tactics.result?.bondNames ?? {};
+  const choices = [...new Set([...(tactics.bondChoices ?? tactics.result?.bondChoices ?? []), ...committed, ...targets])];
+  const change = (next: string[]) => setEdit({ base: committedKey, targets: next,
+    submitted: activeEdit?.base === committedKey ? activeEdit.submitted : undefined });
+  if (!choices.length) return null;
+  return (
+    <div class="wsyx-effective" role="group" aria-label="叠层有效词条" data-interactive-surface="1">
+      <span class="wsyx-effective-label">有效词条</span>
+      <button type="button" data-direct-click="1" aria-pressed={!targets.length}
+        class={`wsyx-effective-chip ${targets.length ? '' : 'on'}`}
+        onClick={() => change([])} title="所有盟约层都计入叠层目标">全部</button>
+      {choices.map(id => (
+        <button key={id} type="button" data-direct-click="1" aria-pressed={targets.includes(id)}
+          class={`wsyx-effective-chip ${targets.includes(id) ? 'on' : ''}`}
+          onClick={() => change(targets.includes(id) ? targets.filter(x => x !== id) : [...targets, id])}
+          title={`把「${names[id] || id}」的预计新增层计入叠层目标，可多选`}
+        >{names[id] || id}</button>
+      ))}
+      <button type="button" class="ov-btn ov-btn-direct" data-direct-click="1"
+        disabled={!dirty} onClick={() => {
+          setEdit({ base: committedKey, targets: [...targets], submitted: selectionKey(targets) });
+          onRerun([...targets]);
+        }}>按所选重算</button>
+      <small class="wsyx-effective-hint">{dirty ? '未提交 · 可继续多选' : '修改后统一重算'}</small>
+    </div>
+  );
+}
+
+function BondControls({ state, tactics, onRerun }: {
+  state: ViewState;
+  tactics: WsyxTacticsState | null;
+  onRerun: (bonds?: string[]) => void;
+}) {
+  if (!tactics || state.phase !== 'prep' || viewingTeammateSeat(state) != null ||
+      !matchesWsyxState(tactics, state) || tactics.result?.simulationOnly) return null;
+  return <EffectiveBonds key={`${tactics.round}:${tactics.seat}:${tactics.revision}`} tactics={tactics} onRerun={onRerun} />;
+}
+
 function PlanView({
   result,
   round,
@@ -193,7 +243,6 @@ function PlanView({
   assetsBase,
   viewingMateSeat = null,
   detailed = false,
-  onRerun,
   appliedPlan, onApply,
 }: {
   result: WsyxTacticsResult;
@@ -204,7 +253,6 @@ function PlanView({
   detailed?: boolean;
   appliedPlan?: string;
   onApply?: (plan: string | null) => void | Promise<boolean>;
-  onRerun?: (bonds?: string[]) => void;
 }) {
   // Survival is the primary recommendation. Stacking and balance remain one click away.
   const [picked, setPicked] = useState('guard');
@@ -232,11 +280,6 @@ function PlanView({
     : undefined;
   const chosenGain = targeting ? gainOf(chosen.byBond) ?? 0 : chosen.effectiveLayers ?? chosen.layers;
   const originalGain = targeting ? gainOf(result.original.byBond) ?? 0 : result.original.effectiveLayers ?? result.original.layers;
-  const choices = result.bondChoices?.length ? result.bondChoices
-    : (result.targetBonds || []).filter(id => Boolean(result.bondNames[id]));
-  const toggleTarget = (id: string) => onRerun?.(
-    targets.includes(id) ? targets.filter(x => x !== id) : [...targets, id],
-  );
   const more = detailed ? changes : changes.slice(0, 3);
   const profileName = PROFILE_NAMES[profile || ''] || profile || '标准';
   const target = result.targetRound && round && result.targetRound !== round ? ` · 预演 R${result.targetRound}` : '';
@@ -309,25 +352,6 @@ function PlanView({
         <div class={`wsyx-leak-why is-${chosen.diagnosis.kind}`}>
           <div class="wsyx-leak-why-head"><span>漏怪原因</span><strong>{chosen.diagnosis.summary}</strong></div>
           {chosen.diagnosis.details.map((line) => <div key={line} class="wsyx-leak-why-line">{line}</div>)}
-        </div>
-      )}
-
-      {choices.length > 0 && (
-        <div class="wsyx-effective" role="group" aria-label="叠层有效词条">
-          <span class="wsyx-effective-label">有效词条</span>
-          <button
-            type="button" data-direct-click="1" aria-pressed={!targeting}
-            class={`wsyx-effective-chip ${targeting ? '' : 'on'}`}
-            onClick={() => onRerun?.([])} title="所有盟约层都计入叠层目标"
-          >全部</button>
-          {choices.map((id) => (
-            <button
-              key={id} type="button" data-direct-click="1" aria-pressed={targets.includes(id)}
-              class={`wsyx-effective-chip ${targets.includes(id) ? 'on' : ''}`}
-              onClick={() => toggleTarget(id)}
-              title={`只把「${result.bondNames[id] || id}」的预计新增层计入叠层目标，可多选`}
-            >{result.bondNames[id] || id}</button>
-          ))}
         </div>
       )}
 
@@ -514,10 +538,11 @@ export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun,
       </div>
       {showEquipment && tactics?.intel && tactics.round === state.round && state.phase === 'prep'
         && <WsyxEquipmentTracker intel={tactics.intel} />}
+      {showTactics && <BondControls state={state} tactics={tactics} onRerun={onRerun} />}
       {showTactics && (ready
         ? <>
           {tactics.status === 'running' && <StatusBody info={waitingInfo(state,tactics)} />}
-          <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} onRerun={onRerun} />
+          <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} />
         </>
         : <StatusBody info={info!} />)}
       {showShop && <WsyxWaveIntel state={state} tactics={tactics} />}
@@ -534,24 +559,16 @@ export function WsyxTacticsDetail({ state, tactics: remote, assetsBase, onRerun 
   const [tactics,apply]=useReference(state,remote);
   const ready = usableResult(state, tactics);
   const mateSeat = viewingTeammateSeat(state);
-  if (!ready) {
-    const info = waitingInfo(state, tactics);
-    return (
-      <div class="wsyx-detail-empty">
-        <div class="wsyx-status-text">{info.text}</div>
-        <div class="wsyx-detail-hint">摆位搜索由 Live 内置战术服务执行并自动刷新。可在主面板“战术与复盘”调整档位与锁定。观战队友时自动切换到该队友的阵容。</div>
-        <HeaderControls onRerun={onRerun} />
-      </div>
-    );
-  }
   return (
-    <div class="wsyx-detail">
+    <div class={ready ? 'wsyx-detail' : 'wsyx-detail-empty'}>
       <div class="wsyx-detail-head">
         <strong>战术 摆位推演</strong>
         <HeaderControls onRerun={onRerun} />
       </div>
-      <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed onRerun={onRerun} />
-      {tactics.intel && tactics.round === state.round && state.phase === 'prep'
+      <BondControls state={state} tactics={tactics} onRerun={onRerun} />
+      {ready ? <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={tactics.round} profile={tactics.profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} detailed />
+        : <StatusBody info={waitingInfo(state, tactics)} />}
+      {tactics?.intel && tactics.round === state.round && state.phase === 'prep'
         && <WsyxEquipmentTracker intel={tactics.intel} />}
       <WsyxWaveIntel state={state} tactics={tactics} />
     </div>

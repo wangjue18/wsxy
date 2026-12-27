@@ -207,6 +207,7 @@ export function nextOverlay(previous, event, now = Date.now()) {
         boardSignature: boardSignature(event.board),
         locked: Array.isArray(event.locked) ? [...event.locked] : [],
         bondNames: event.ctx?.bondNames || {},
+        bondChoices: [],
         portraits, unitMeta,
         summons: Array.isArray(event.summons) ? event.summons.map(s => ({ ownerUid:s.ownerUid, x:s.x, y:s.y })) : [],
         intel: intelFromEvent(event),
@@ -224,14 +225,18 @@ export function nextOverlay(previous, event, now = Date.now()) {
       };
     case 'partial':
     case 'result':
+      {
+      const result=summarizePlacement(event.result, next.bondNames, next.portraits, next.summons, next.unitMeta);
       return {
         ...next, status: type==='partial'?'running':'ready', message: type==='partial'?'推演中 · 暂定推荐':'',
         profile: event.profile || next.profile,
         locked: Array.isArray(event.locked) ? [...event.locked] : next.locked,
         ...(Array.isArray(event.targetBonds) ? { targetBonds:strings(event.targetBonds) } : {}),
         progress: type==='partial'?next.progress:undefined,appliedPlan:undefined,
-        result: summarizePlacement(event.result, next.bondNames, next.portraits, next.summons, next.unitMeta),
+        bondChoices:[...new Set([...(next.bondChoices || []),...result.bondChoices])],
+        result,
       };
+      }
     case 'released':
       return {...next,appliedPlan:undefined};
     case 'applied':

@@ -161,8 +161,17 @@ test('overlay state carries effective-bond selection through progress and result
   assert.deepEqual(state.targetBonds,['yanShip']);
   assert.deepEqual(state.result.targetBonds,['yanShip']);
   assert.equal(state.result.plans[0].effectiveLayers,8);
+  assert.deepEqual(state.bondChoices,['yanShip']);
   state=nextOverlay(state,{type:'progress',revision:1,done:0,limit:32,seeds:12,profile:'normal',targetBonds:[],locked:[]},5);
   assert.deepEqual(state.targetBonds,[]);
+  assert.equal(state.result,undefined);
+  assert.deepEqual(state.bondChoices,['yanShip'],'the selector survives clearing the previous recommendation');
+  const changed={...result,baseline:score(0,2,{byBond:{docShip:2}}),scores:[],targetBonds:[],
+    guard:score(0,2,{byBond:{docShip:2}}),stack:null,balance:null};
+  state=nextOverlay(state,{type:'partial',revision:1,result:changed,targetBonds:[]},6);
+  assert.deepEqual(state.bondChoices,['yanShip','docShip'],'new samples must not remove earlier choices');
+  state=nextOverlay(state,{type:'view',revision:2,round:10,seat:1,board,ctx:{bondNames:{}}},7);
+  assert.deepEqual(state.bondChoices,[],'choices do not leak into the next board revision');
 });
 
 test('overlay state marks a non-follow session inactive and drops old result on loading', () => {

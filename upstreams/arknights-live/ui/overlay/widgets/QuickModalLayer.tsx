@@ -11,7 +11,7 @@ interface Props {
   assetsBase: string;
   onSelectTab: (tab: QuickModalTab) => void;
   onClose: () => void;
-  onRerunSim: () => void;
+  onRerunSim: (bonds?: string[]) => void;
 }
 
 function avatarUrl(assetsBase: string, av: string): string {
@@ -49,7 +49,7 @@ export function QuickModalLayer({ tab, state, tactics, assetsBase, onSelectTab, 
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             {tab === 'sim' && (
-              <button class="ov-btn" onClick={onRerunSim}>
+              <button class="ov-btn" onClick={() => onRerunSim()}>
                 ↻ 让 战术 重算
               </button>
             )}

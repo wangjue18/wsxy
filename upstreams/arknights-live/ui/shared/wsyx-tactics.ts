@@ -103,6 +103,8 @@ export interface WsyxTacticsState {
   boardSignature?: string;
   locked?: number[];
   targetBonds?: string[];
+  bondChoices?: string[];
+  bondNames?: Record<string, string>;
   appliedPlan?: string;
   progress?: { done: number; limit: number; seeds: number; stage?: string };
   result?: WsyxTacticsResult;
