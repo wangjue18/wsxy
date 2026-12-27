@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { EnemyIntel, HoveredEnemyTarget } from '@shared/enemy-intel';
 import type { OverlayBridgeApi } from '@shared/types';
+import { enemyIconUrl, handleEnemyIconError, shortEnemyFallbackLabel } from '@shared/enemy-icon';
 
 const numbers = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const fmt = (n: number, unit = '') => Number.isFinite(n) ? numbers.format(n) + unit : '—';
@@ -46,12 +47,15 @@ interface Props {
   lookup: OverlayBridgeApi['enemyIntel'];
   anchor: { current: HTMLElement | null };
   scale: number;
+  assetsBase: string;
 }
 
-export function EnemyDetails({ target, lookup, anchor, scale }: Props) {
+export function EnemyDetails({ target, lookup, anchor, scale, assetsBase }: Props) {
   const card = useRef<HTMLDivElement>(null);
   const [info, setInfo] = useState<EnemyIntel | null | undefined>(undefined);
+  const [imageFailed, setImageFailed] = useState(false);
   const { enemyId, round } = target;
+  useEffect(() => { setImageFailed(false); }, [enemyId, assetsBase]);
   useEffect(() => {
     let active = true;
     lookup(enemyId, round).then(
@@ -89,7 +93,18 @@ export function EnemyDetails({ target, lookup, anchor, scale }: Props) {
 
   return (
     <div ref={card} class="ov-enemy-profile" role="tooltip">
-      <header><b class="mono">R{round}</b><strong>{target.name}</strong></header>
+      <header class="ov-enemy-profile-head">
+        <div class={`ov-enemy-profile-art${imageFailed ? ' is-missing' : ''}`}>
+          {imageFailed
+            ? <span aria-hidden="true">{shortEnemyFallbackLabel(target.name, enemyId)}</span>
+            : <img src={enemyIconUrl(assetsBase, enemyId)} alt={`${target.name}图像`}
+                onError={e => handleEnemyIconError(e.currentTarget as HTMLImageElement, assetsBase, enemyId,
+                  () => setImageFailed(true))} />}
+        </div>
+        <div class="ov-enemy-profile-heading">
+          <b class="mono">R{round}</b><strong>{target.name}</strong>
+        </div>
+      </header>
       {info ? <Attributes info={info} /> : <p>{info === undefined ? '读取属性…' : '该版本暂无此敌人的属性记录'}</p>}
     </div>
   );

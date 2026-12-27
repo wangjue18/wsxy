@@ -933,6 +933,7 @@ export function OverlayApp() {
               anchor={enemyWidgetRef}
               scale={autoScale * layout.enemy.scale}
               lookup={api.enemyIntel}
+              assetsBase={assetsBase}
             />
           )}
 
