@@ -8,7 +8,7 @@ body,
   user-select: none;
 }
 
-/* A single top-right dock owns tactics, enemy intel and the layout tools. */
+/* A single left dock owns tactics, enemy intel and the former top-right tools. */
 .ov-unified-widget {z-index:20;}
 .unified-live-panel {
   width:100%; box-sizing:border-box; color:#e2e8f0;

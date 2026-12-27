@@ -4,9 +4,9 @@ live-input.js 分离 liveInputKey 与 liveInfoKey。前者只比较自动摆阵�
 
 同一战斗输入下通过 intel 事件刷新情报，保持 revision 与搜索结果。latestSnapshot 保留当前 board/bench 的 UID 顺序并读取最新经济数据；发生实际换人时使用最新实体集合。搜索与独立复验持有原始模拟输入。原生工作台仅刷新情报区域，Live reducer 保留 result、progress 和 appliedPlan。
 
-## 右上统一悬浮窗
+## 左上按钮安全区统一悬浮窗
 
-OverlayApp 使用单一 UnifiedLivePanel 容纳战术卡、敌情和嵌入式 FullscreenTopBar，删除右侧独立敌情和顶隙独立工具栏的渲染入口。默认贴右上角（`right: 1.2%`、`top: 1.4%`、展开宽 `22.5%`），赛前 Ban 窗和 Boss 预测/伤害卡也默认右对齐并停靠在主面板左侧，互不覆盖。共用 sim 的位置与缩放，内容滚动，按当前视口和锚点限制可用高度与边界。手动拖拽后的坐标仍以左侧绝对位置保存并优先于默认锚点，重置布局恢复右上默认。收起使用 hidden 保留子组件，避免丢失已应用参考方案。棋盘校准时保留工具区并提高容器层级，属性卡仍独立定位。
+OverlayApp 使用单一 UnifiedLivePanel 容纳战术卡、敌情和嵌入式 FullscreenTopBar，删除右侧独立敌情和顶隙独立工具栏的渲染入口。默认恢复按钮安全区：主面板在左上（`left: 0.9%`、`top: 1.4%`、展开宽 `22.5%`），赛前 Ban 窗在左下，Boss 预测/伤害卡在左侧；右上角留给游戏原生的跳过选择、确认准备等按钮，也仍可手动把悬浮窗拖到右上。共用 sim 的位置与缩放，内容滚动，按当前视口和锚点限制可用高度与边界。手动拖拽后的坐标以左侧绝对位置保存并优先于默认锚点，重置布局恢复安全默认。收起使用 hidden 保留子组件，避免丢失已应用参考方案。棋盘校准时保留工具区并提高容器层级，属性卡仍独立定位。
 
 src/shared/overlay-panel.ts 定义显示功能清单与白名单归一化。主进程 overlay-prefs 与 UI phase-layout 共用规则，panelSections 的部分更新合并已有开关，panelCollapsed 单独持久化。Live Settings 通过原有偏好 IPC 即时同步；resetLayout 恢复展开和默认功能。显示开关与全局“启用战前推演”分开，沿用原后台推演与应用生命周期。
 

@@ -36,7 +36,7 @@ window.normalizePrefs=normalizeOverlayPreferences;window.mount=()=>render(h(Over
  const mount=async()=>{await page.goto('http://panel.local/');for(const f of ['ui/shared/theme.css','ui/overlay/overlay.css','ui/shared/wsyx-tactics.css'])await page.addStyleTag({path:path.join(live,f)});for(const f of built.outputFiles.filter(f=>f.path.endsWith('.css')))await page.addStyleTag({content:f.text});await page.addScriptTag({content:built.outputFiles.find(f=>f.path.endsWith('.js')).text});await page.evaluate(()=>mount())};
  await mount();const panel=page.getByRole('region',{name:'战局助手'});await panel.getByRole('button',{name:'收起 ▴',exact:true}).waitFor();
  assert.equal(await page.locator('.ov-top-bar-root:not(.is-embedded)').count(),0);
- const rect=await panel.boundingBox();assert.ok(rect.x+rect.width>width*.95&&rect.x+rect.width<=width+1&&rect.y<height*.05&&rect.y+rect.height<height,'默认主面板应贴合右上角');
+ const rect=await panel.boundingBox();assert.ok(rect.x<width*.1&&rect.y<height*.05&&rect.y+rect.height<height);
  await panel.getByRole('button',{name:'应用',exact:true}).click();await panel.getByRole('button',{name:'取消应用并重算',exact:true}).waitFor();
  await page.evaluate(()=>{fixture={...fixture,board:fixture.board.map((u,i)=>i?u:{...u,dn:(u.dn+1)%4})};callbacks.frame({state:fixture,listening:true})});
  await panel.getByRole('button',{name:'收起 ▴',exact:true}).click();assert.equal(await panel.getByRole('button',{name:'取消应用并重算',exact:true}).isVisible(),false);

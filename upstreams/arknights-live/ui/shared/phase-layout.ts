@@ -259,28 +259,24 @@ function applyTheme(base: WidgetTheme, override: ThemeOverride): WidgetTheme {
   return base;
 }
 
-// Every floating surface defaults into the top-right region. The unified dock
-// sits against the right edge; wide pre-match and boss cards align beside it.
-const TOP_RIGHT_ANCHOR: WidgetAnchor = { top: 1.4, right: 1.2, width: 22.5 };
-const TOP_RIGHT_SIDE_ANCHOR: WidgetAnchor = { top: 1.4, right: 24.9, width: 21.5 };
-const DEFAULT_BAN_ANCHOR: WidgetAnchor = { top: 1.4, right: 24.9, width: 62.1 };
+const DEFAULT_BAN_ANCHOR: WidgetAnchor = { left: 5.55, bottom: 1.4, width: 62.1 };
 
 type BaseWidgetSpec = Omit<WidgetLayoutSpec, 'scale'>;
 
 const DEFAULT_SCRIPT: Record<OverlayPhase, Record<WidgetId, BaseWidgetSpec>> = {
   idle: {
-    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'prep', anchor: TOP_RIGHT_ANCHOR },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'prep', anchor: { top: 39.5, right: 1.2, width: 20.0 } },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   prematch: {
-    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'prep', anchor: TOP_RIGHT_ANCHOR },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    // 赛前 Ban 窗靠右上，停靠在右侧主面板左边，默认展开时互不覆盖。
+    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'prep', anchor: { top: 39.5, right: 1.2, width: 20.0 } },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    // 赛前贴左下覆盖被动「附加盟约」区：完全让出右侧地图 / 假想敌 / 特训敌人、上方核心盟约选组区与右下「准备就绪」
     ban_pool: { id: 'ban_pool', visible: true, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   decision: {
@@ -289,74 +285,80 @@ const DEFAULT_SCRIPT: Record<OverlayPhase, Record<WidgetId, BaseWidgetSpec>> = {
       visible: true,
       theme: 'tactical',
       variant: 'decision',
-      anchor: TOP_RIGHT_ANCHOR,
+      anchor: { bottom: 1.6, left: 50, centerX: true, width: 60 },
     },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   prep: {
+    // 右侧技能头像（y: 24%..37%）正下方红门空地，位于游戏画面上方采用高可读极简 HUD（风格 B）
     enemy: {
       id: 'enemy',
       visible: true,
       theme: 'hud',
       variant: 'prep',
-      anchor: TOP_RIGHT_ANCHOR,
+      anchor: { top: 39.5, right: 1.2, width: 21.5 },
     },
+    // 左上可遮挡退出区（风格 A）：展示「0 漏」/漏怪告警 + 完整预计叠层胶囊（右缘 23.4%，远避 29.5% 首个盟约圆）
     sim: {
       id: 'sim',
       visible: true,
       theme: 'tactical',
       variant: 'normal',
-      anchor: TOP_RIGHT_ANCHOR,
+      anchor: { top: 1.4, left: 0.9, width: 22.5 },
     },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   combat: {
+    // 作战期仅保留左上退出区紧凑进度胶囊（风格 A）
     enemy: {
       id: 'enemy',
       visible: true,
       theme: 'tactical',
       variant: 'combat',
-      anchor: TOP_RIGHT_ANCHOR,
+      anchor: { top: 1.4, left: 0.9, width: 22.5 },
     },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   boss_prep: {
+    // Boss 机制提醒落于左侧水域下方（风格 B），避开右侧 Boss 本体与技能头像
     enemy: {
       id: 'enemy',
       visible: true,
       theme: 'hud',
       variant: 'boss_hint',
-      anchor: TOP_RIGHT_ANCHOR,
+      anchor: { top: 56, left: 8.4, width: 21.5 },
     },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    // 盟约栏正下方左崖空地（top >= 17.5%），严禁遮挡首个盟约圆与最左 4 人头像
     boss_predict: {
       id: 'boss_predict',
       visible: true,
       theme: 'tactical',
       variant: 'boss',
-      anchor: TOP_RIGHT_SIDE_ANCHOR,
+      anchor: { top: 17.5, left: 8.4, width: 21.5 },
     },
-    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    boss_damage: { id: 'boss_damage', visible: false, theme: 'tactical', variant: 'boss_live', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },
   boss_combat: {
-    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'boss_hint', anchor: TOP_RIGHT_ANCHOR },
-    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: TOP_RIGHT_ANCHOR },
-    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: TOP_RIGHT_SIDE_ANCHOR },
+    enemy: { id: 'enemy', visible: false, theme: 'hud', variant: 'boss_hint', anchor: { top: 56, left: 8.4, width: 21.5 } },
+    sim: { id: 'sim', visible: false, theme: 'tactical', variant: 'normal', anchor: { top: 1.4, left: 0.9, width: 13.5 } },
+    boss_predict: { id: 'boss_predict', visible: false, theme: 'tactical', variant: 'boss', anchor: { top: 17.5, left: 8.4, width: 21.5 } },
+    // 盟约栏正下方左崖空地，避开首个盟约圆、最左 4 人头像与右侧原生前三榜
     boss_damage: {
       id: 'boss_damage',
       visible: true,
       theme: 'tactical',
       variant: 'boss_live',
-      anchor: TOP_RIGHT_SIDE_ANCHOR,
+      anchor: { top: 17.5, left: 8.4, width: 21.5 },
     },
     ban_pool: { id: 'ban_pool', visible: false, theme: 'tactical', variant: 'prematch', anchor: DEFAULT_BAN_ANCHOR },
   },

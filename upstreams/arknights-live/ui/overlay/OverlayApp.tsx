@@ -783,13 +783,11 @@ export function OverlayApp() {
     );
   };
 
-  // One scaled and draggable top-right dock, including tools and all live cards.
+  // One scaled and draggable left dock, including the former top-right tools.
   const panelWidth=prefs.panelCollapsed&&!status.unlocked?12.5:22.5;
-  const panelWidthPct=designWidthPx(panelWidth)*autoScale*layout.sim.scale/viewport.w*100;
   const panelAnchor:WidgetAnchor={top:layout.sim.anchor.top??1.4,width:panelWidth,
-    ...(layout.sim.anchor.right!==undefined
-      ? {right:Math.max(0,Math.min(layout.sim.anchor.right,100-panelWidthPct))}
-      : {left:Math.max(0,Math.min(layout.sim.anchor.left??.9,100-panelWidthPct))})};
+    left:Math.max(0,Math.min(layout.sim.anchor.left??.9,
+      100-designWidthPx(panelWidth)*autoScale*layout.sim.scale/viewport.w*100))};
   const panelControls=(prefs.panelSections?.tools!==false||prefs.panelSections?.stacks!==false||prefs.panelSections?.assistance!==false||(state?.banPool?.bonds?.length&&!prefs.disabledWidgets.ban_pool)||status.unlocked) ? (
 <FullscreenTopBar
           open={true}
