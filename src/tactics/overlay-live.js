@@ -65,8 +65,8 @@ export function summarizePlacement(result, bondNames = {}, portraits = {}, summo
     add('guard', '保血·叠层同解', result.guard);
     add('alternative', '备选', result.alternative);
   } else {
-    add('stack', '叠层最高', result.stack);
     add('guard', '保血', result.guard);
+    add('stack', '叠层最高', result.stack);
   }
   // IPC JSON serialization loses object identity, so dedupe is always by board signature.
   add('balance', '平衡', result.balance);

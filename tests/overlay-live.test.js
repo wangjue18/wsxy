@@ -27,7 +27,7 @@ test('placement summary keeps the three distinct recommendations and slims score
     evaluated:12,seeds:2,targetRound:9,assumptions:['假设'],search:{iterations:1800,scored:900,submitted:3}},{yanShip:'炎', empty:'空'});
   assert.deepEqual(summary.search,{scored:900,submitted:3});
   assert.equal(summary.evaluated,12);
-  assert.deepEqual(summary.plans.map(p=>[p.key,p.label,p.layers]),[['stack','叠层最高',14],['guard','保血',8],['balance','平衡',11]]);
+  assert.deepEqual(summary.plans.map(p=>[p.key,p.label,p.layers]),[['guard','保血',8],['stack','叠层最高',14],['balance','平衡',11]]);
   assert.deepEqual(summary.original.byBond,{yanShip:6});
   assert.deepEqual(summary.bondNames,{yanShip:'炎',empty:'空'});
   assert.equal(summary.plans[0].board.length,2);
@@ -160,7 +160,7 @@ test('overlay state carries effective-bond selection through progress and result
   state=nextOverlay(state,{type:'result',revision:1,result,profile:'normal',targetBonds:['yanShip'],locked:[]},4);
   assert.deepEqual(state.targetBonds,['yanShip']);
   assert.deepEqual(state.result.targetBonds,['yanShip']);
-  assert.equal(state.result.plans[0].effectiveLayers,14);
+  assert.equal(state.result.plans[0].effectiveLayers,8);
   state=nextOverlay(state,{type:'progress',revision:1,done:0,limit:32,seeds:12,profile:'normal',targetBonds:[],locked:[]},5);
   assert.deepEqual(state.targetBonds,[]);
 });

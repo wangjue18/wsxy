@@ -206,12 +206,13 @@ function PlanView({
   onApply?: (plan: string | null) => void | Promise<boolean>;
   onRerun?: (bonds?: string[]) => void;
 }) {
-  const [picked, setPicked] = useState('stack');
+  // Survival is the primary recommendation. Stacking and balance remain one click away.
+  const [picked, setPicked] = useState('guard');
   const [applying,setApplying]=useState(false);
   const [applyError,setApplyError]=useState('');
   const [unitDisplay, setUnitDisplay] = useUnitDisplay();
   const chosen = result.plans.find((p) => p.key === picked)
-    ?? result.plans.find((p) => p.key === 'stack')
+    ?? result.plans.find((p) => p.key === 'guard')
     ?? result.plans[0];
   if(result.simulationOnly || viewingMateSeat != null) return (
     <div class="wsyx-status-body">
