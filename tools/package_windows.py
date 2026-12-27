@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIVE_DIR = ROOT / 'upstreams' / 'arknights-live' / 'release' / 'win-unpacked'
-VERSION = json.loads((ROOT / 'upstreams/arknights-live/package.json').read_text())['version']
+VERSION = json.loads((ROOT / 'upstreams/arknights-live/package.json').read_text(encoding='utf-8'))['version']
 NAME = f'Live-v{VERSION}-integrated-win-x64'
 REQUIRED = (
     'arknights-live.exe', 'resources/app/dist/main/main.js',
