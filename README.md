@@ -1,5 +1,7 @@
 # Arknights Live · 整合版
 
+> r12 发行说明：当前 Windows 包只包含 Arknights Live fork（`arknights-live.exe`）与内置工作台，**不再打包 StrongholdAssistant 程序本体**；下文部分旧段落仍描述早期整合构建，请以 `dist/` 的 r12 产物与 [docs/GPL-COMPLIANCE.md](docs/GPL-COMPLIANCE.md) 为准。GPL/LGPL 对应源码随二进制 zip 以 `wsxy-source-*.zip` 提供。
+
 默认只启动 Arknights Live。现有战术搜索、三目标推荐、备战区换人、独立复测、装备追踪、随机结果分析、历史摘要、阵容计划和跨来源对局关联均由 Live 内置服务提供。无需启动 WSXY.exe 或 StrongholdAssistant.exe。
 
 - 在 Live 主面板或托盘打开“战术与复盘”。
@@ -87,5 +89,6 @@ python tools/package_windows.py
 - [模块架构、数据合同与扩展要求](docs/ARCHITECTURE.md)
 - [上游项目与许可边界](docs/UPSTREAMS.md)
 - [内置上游的构建、修改与许可说明](docs/EMBEDDED.md)
+- [GPL / LGPL 对应源码提供说明](docs/GPL-COMPLIANCE.md)
 
-当前仓库为独立开发工作区；内置 Live（GPL-3.0-or-later）与内置 StrongholdAssistant（GPL-3.0-only）仍受各自上游许可证约束，见对应 LICENSE、NOTICE 与修改说明。没有对上游程序进行重新授权，也未内置 ArkDPS 或任何未授权模型权重。
+r12 二进制包中实际分发的 GPL/LGPL 组件是 **Arknights Live fork（GPL-3.0-or-later）**、**stronghold-sim（GPL-3.0-or-later）** 与 **WinDivert 2.2.2（LGPL-3.0-or-later / GPL-2.0-or-later）**；发行时必须把 `tools/package_sources.py` 生成的 `wsxy-source-*.zip` 与二进制 zip 一起交付。StrongholdAssistant 程序本体不在 r12 包内。
