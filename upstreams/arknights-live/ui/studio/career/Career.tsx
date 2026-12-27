@@ -5,8 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { MatchReview, LocalHistoryMatchItem } from '@engine/review';
 import { Companion, Settings, type CompanionProps } from './Companion';
 import { PreviewBar } from '../components/PreviewBar';
-import { UpdateBar } from '../components/UpdateBar';
-import { UpdateNotesModal } from '../components/UpdateNotesModal';
 import { GuidePage } from './GuidePage';
 import type { RecordSummary } from '../types';
 import { Detail, MatchBar } from './Detail';
@@ -119,7 +117,6 @@ export function Career(props: Props) {
   const [cloud, setCloud] = useState<SklandGarrisonSummary | null>(null);
   const [scope, setScope] = useState('both');
   const [notice, setNotice] = useState('');
-  const [updateNotesOpen, setUpdateNotesOpen] = useState(false);
   const handled = useRef('');
 
   const [page, setPage] = useState<(typeof tabs)[number]>('总览');
@@ -497,20 +494,6 @@ export function Career(props: Props) {
           </div>
         </header>
         <PreviewBar status={l.overlayStatus} onExit={l.onOverlayPreviewStop} />
-        <UpdateBar
-          state={l.updateState}
-          dismissedKey={l.dismissedUpdateKey}
-          showError={l.showUpdateErrorBar}
-          applyError={l.updateApplyError}
-          onDownload={l.onUpdateDownload}
-          onCancel={l.onUpdateCancel}
-          onApply={l.onUpdateApply}
-          onRetry={l.onUpdateDownload}
-          onOpenUrl={l.onUpdateOpenUrl}
-          onOpenNotes={() => setUpdateNotesOpen(true)}
-          onDismiss={l.onDismissUpdate}
-          onDismissError={l.onDismissUpdateError}
-        />
         <div class="app-body">
           {notice && records.some((r) => r.file === notice) && (
             <div class="notice" role="status">
@@ -735,7 +718,7 @@ export function Career(props: Props) {
                   {l.prefError}
                 </p>
               )}
-              <Settings {...l} onOpenUpdateNotes={() => setUpdateNotesOpen(true)}>
+              <Settings {...l}>
                 {/* 收起时也保持挂载：它负责把已同步的战绩读进总览。 */}
                 {l.devFeatures && (
                   <Account
@@ -753,14 +736,6 @@ export function Career(props: Props) {
           </section>
         </div>
       </div>
-      <UpdateNotesModal
-        open={updateNotesOpen}
-        state={l.updateState}
-        onClose={() => setUpdateNotesOpen(false)}
-        onDownload={l.onUpdateDownload}
-        onApply={l.onUpdateApply}
-        onOpenUrl={l.onUpdateOpenUrl}
-      />
     </div>
   );
 }

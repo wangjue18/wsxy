@@ -95,7 +95,7 @@ export interface WinItem {
   pid?: number;
 }
 
-export type CaptureBackend = 'auto' | 'npcap' | 'etw';
+export type CaptureBackend = 'auto' | 'npcap' | 'etw' | 'windivert';
 
 export interface LiveWindowsResult {
   windows: WinItem[];
@@ -103,7 +103,8 @@ export interface LiveWindowsResult {
   canCapture: boolean;
   npcapReady: boolean;
   etwReady?: boolean;
-  defaultBackend?: 'npcap' | 'etw' | null;
+  windivertReady?: boolean;
+  defaultBackend?: 'windivert' | 'npcap' | 'etw' | null;
   capturerReady: boolean;
   capturerKind: string | null;
   encoder: 'ffmpeg' | 'mjpeg-avi';
@@ -116,7 +117,7 @@ export interface NicItem {
   ip?: string;
   virtual?: boolean;
   recommended?: boolean;
-  backend?: 'npcap' | 'etw';
+  backend?: 'npcap' | 'etw' | 'windivert';
 }
 
 export interface AssetsHealth {
@@ -233,13 +234,6 @@ export interface StudioBridgeApi {
   simPreferences: () => Promise<SimPreferences | null>;
   setSimPreferences: (change: Partial<SimPreferences>) => Promise<SimPreferences | null>;
   onSimState: (cb: (state: SimViewState) => void) => () => void;
-  updaterState?: () => Promise<import('../../src/main/updater').UpdateState | null>;
-  updaterCheck?: () => Promise<import('../../src/main/updater').UpdateState | null>;
-  updaterDownload?: () => Promise<import('../../src/main/updater').UpdateState | null>;
-  updaterCancel?: () => Promise<import('../../src/main/updater').UpdateState | null>;
-  updaterApply?: () => Promise<import('../../src/main/updater').ApplyUpdateResult>;
-  updaterOpenUrl?: (url: string) => Promise<boolean>;
-  onUpdaterState?: (cb: (state: import('../../src/main/updater').UpdateState) => void) => () => void;
   onLiveStatus: (cb: (payload: LiveSummary) => void) => () => void;
   onLiveSaved: (cb: (payload: { file?: string; name?: string; continuing?: boolean }) => void) => () => void;
   ready: () => Promise<void>;

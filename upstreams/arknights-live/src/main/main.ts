@@ -13,6 +13,7 @@ import { LiveSession, LiveStatus } from '../live/session';
 import { listWindows } from '../live/windows';
 import {
   CaptureBackend,
+  DEFAULT_CAPTURE_BACKEND,
   checkProcessElevated,
   etwAvailable,
   findCapturer,
@@ -21,6 +22,7 @@ import {
   listInterfaces,
   normalizeCaptureBackend,
   npcapPresent,
+  windivertPresent,
 } from '../live/capture';
 import { findFfmpeg } from '../live/video';
 import { WindowGrabber } from '../live/windows';
@@ -49,15 +51,8 @@ import { collectRecordCleanupPlan, executeRecordFullDelete, formatBytes, isStric
 import { CareerIndex, listCareerRecords, ReviewReader } from './career-index';
 import { normalizeStudioPrefs, studioDefaults, type StudioPrefs } from './studio-prefs';
 import { extractVideoFrame, getVideoMeta, localImageToFileUrl } from './video-frames';
-import {
-  UpdaterService,
-  isAllowedUpdateUrl,
-} from './updater';
 
 const careerIndex = new CareerIndex();
-let updaterService: UpdaterService | null = null;
-let autoUpdateTimer: NodeJS.Timeout | null = null;
-let applyingUpdate = false;
 let studioPrefs = studioDefaults;
 const ROOT = path.resolve(__dirname, '..', '..');
 let appPaths: AppPaths = resolveAppPaths({
@@ -706,7 +701,6 @@ function finishLive(): void {
   live = null;
   liveStartTask = null;
   liveStartedAt = 0;
-  updaterService?.clearDeferredReason();
   if (liveTimer) clearInterval(liveTimer);
   liveTimer = null;
   syncManagedHotkeys();
@@ -1214,12 +1208,12 @@ app.whenReady().then(async () => {
     overlayController?.setPreferences(patch, opts?.deferSave ? { deferSave: true } : undefined) ?? null);
   ipcMain.handle('overlay:layout:reset', () => overlayController?.resetLayout() ?? null);
   ipcMain.handle('overlay:start', (_e, hwnd?: string, title?: string) =>
-    (forceQuit || applyingUpdate ? null : overlayController?.start(hwnd, title) ?? null));
+    (forceQuit ? null : overlayController?.start(hwnd, title) ?? null));
   ipcMain.handle('window:minimize-to-tray', () => {
     hideMainToTray();
   });
   ipcMain.handle('overlay:preview', () =>
-    (buildFeatures.devFeatures && !forceQuit && !applyingUpdate ? overlayController?.startPreview() ?? null : null));
+    (buildFeatures.devFeatures && !forceQuit ? overlayController?.startPreview() ?? null : null));
   ipcMain.handle('overlay:preview:stop', () => overlayController?.stopPreview() ?? null);
   ipcMain.handle('overlay:stop', () => { overlayController?.stop(); return overlayController?.getStatus() ?? null; });
   ipcMain.handle('overlay:unlock:toggle', () => overlayController?.toggleHotkeyUnlock('ui') ?? false);
@@ -1542,9 +1536,11 @@ app.whenReady().then(async () => {
         : rawCap;
     const capturerReady = Boolean(cap);
     const etwReady = etwAvailable() && cap?.kind === 'builtin';
-    const canCapture = (npcapReady && capturerReady) || etwReady;
-    const defaultBackend: 'npcap' | 'etw' | null =
-      npcapReady && capturerReady ? 'npcap' : etwReady ? 'etw' : null;
+    const windivertReady =
+      capturerReady && cap?.kind === 'builtin' && typeof windivertPresent === 'function' && windivertPresent(cap.exe);
+    const canCapture = (npcapReady && capturerReady) || etwReady || windivertReady;
+    const defaultBackend: 'windivert' | 'npcap' | 'etw' | null =
+      windivertReady ? 'windivert' : npcapReady && capturerReady ? 'npcap' : etwReady ? 'etw' : null;
     let windows: Awaited<ReturnType<typeof listWindows>> = [];
     try {
       windows = await listWindows(appPaths.winHelperExe);
@@ -1558,6 +1554,7 @@ app.whenReady().then(async () => {
     const winSig = JSON.stringify({
       npcapReady,
       etwReady,
+      windivertReady,
       capturer: cap?.kind ?? null,
       picked: autoWin?.hwnd ?? null,
       candidates: diag.candidates,
@@ -1569,6 +1566,7 @@ app.whenReady().then(async () => {
         total: windows.length,
         npcapReady,
         etwReady,
+        windivertReady,
         defaultBackend,
         capturer: cap?.kind ?? null,
         autoPicked: autoWin
@@ -1590,6 +1588,7 @@ app.whenReady().then(async () => {
       canCapture,
       npcapReady,
       etwReady,
+      windivertReady,
       defaultBackend,
       capturerReady,
       capturerKind: cap?.kind ?? null,
@@ -1657,13 +1656,11 @@ app.whenReady().then(async () => {
     ifName?: string;
     captureBackend?: CaptureBackend;
   }) => {
-    if (forceQuit || applyingUpdate) {
-      throw new Error(applyingUpdate ? '程序正在更新退出，无法启动监听' : '程序正在退出，无法启动监听');
-    }
+    if (forceQuit) throw new Error('程序正在退出，无法启动监听');
     if (live) throw new Error('已经在监听中');
     appLogger.info('live', 'live:start requested', {
       hwnd: opts.hwnd ?? 'auto',
-      captureBackend: opts.captureBackend ?? 'auto',
+      captureBackend: opts.captureBackend ?? DEFAULT_CAPTURE_BACKEND,
       ifIndex: opts.ifIndex ?? null,
       ifName: opts.ifName ?? null,
       recordVideo: opts.recordVideo ?? null,
@@ -1904,84 +1901,8 @@ app.whenReady().then(async () => {
     refreshStudio();
   });
 
-  const rawUpdateUrls = process.env.AK_UPDATE_LATEST_URL?.trim() || process.env.AK_UPDATE_URL?.trim();
-  const updateLatestUrls = rawUpdateUrls
-    ? rawUpdateUrls.split(',').map((s) => s.trim()).filter(Boolean)
-    : undefined;
-  const clearAutoUpdateTimer = () => {
-    if (autoUpdateTimer) {
-      clearTimeout(autoUpdateTimer);
-      autoUpdateTimer = null;
-    }
-  };
-  updaterService = new UpdaterService({
-    currentVersion: readPackageVersion(),
-    electronVersion: process.versions.electron || '0.0.0',
-    isPackaged: appPaths.isPackaged,
-    resourcesDir: appPaths.runtimeRoot,
-    manifestFile: appPaths.manifestFile,
-    updatesDir: appPaths.updatesDir,
-    updaterExe: appPaths.updaterExe,
-    restartExe: process.execPath,
-    logsDir: appPaths.logsDir,
-    latestUrls: updateLatestUrls,
-    isLiveActive: () => Boolean(live),
-    quitApp: () => {
-      applyingUpdate = true;
-      forceQuit = true;
-      closingConfirmed = true;
-      clearAutoUpdateTimer();
-      if (tray && !tray.isDestroyed()) tray.destroy();
-      tray = null;
-      overlayController?.dispose();
-      careerIndex.stop();
-      disposePipelines(true);
-      app.quit();
-    },
-    log: appLogger.scoped('updater'),
-  });
-  updaterService.on('state', (st) => {
-    sendStudio('updater:state', st);
-  });
-
-  ipcMain.handle('updater:state', () => updaterService?.getState() ?? null);
-  ipcMain.handle('updater:check', () => {
-    clearAutoUpdateTimer();
-    return updaterService?.checkForUpdates() ?? null;
-  });
-  ipcMain.handle('updater:download', () => {
-    clearAutoUpdateTimer();
-    return updaterService?.downloadUpdate() ?? null;
-  });
-  ipcMain.handle('updater:cancel', () => {
-    updaterService?.cancelDownload();
-    return updaterService?.getState() ?? null;
-  });
-  ipcMain.handle('updater:apply', () => updaterService?.applyAndRestart() ?? { ok: false, reason: '更新服务未就绪' });
-  ipcMain.handle('updater:open-url', async (_e, url: unknown) => {
-    if (typeof url !== 'string' || !isAllowedUpdateUrl(url)) return false;
-    const normalized = url.trim();
-    const portable = updaterService?.getState().portableZip;
-    const allowed = new Set(
-      [portable?.url, portable?.fallbackUrl]
-        .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
-        .map((u) => u.trim()),
-    );
-    if (!allowed.has(normalized)) return false;
-    await shell.openExternal(normalized);
-    return true;
-  });
-
-  // 打包发行版（或显式配置测试源时）启动后静默检查一次更新，失败不打扰；开发态默认不主动联网。
-  if (!isAutomatedShot && (appPaths.isPackaged || Boolean(rawUpdateUrls))) {
-    autoUpdateTimer = setTimeout(() => {
-      autoUpdateTimer = null;
-      if (applyingUpdate || forceQuit) return;
-      if (updaterService?.getState().status !== 'idle') return;
-      void updaterService.checkForUpdates();
-    }, 4000);
-    autoUpdateTimer.unref?.();
-  }
+  // WSYX fork: upstream's online auto-update service, IPC endpoints and timers are removed.
+  // The embedded sidecar is updated only as part of a new WSYX package.
 
   // 初始化热键托管（离线态由 Electron globalShortcut 管理；监听中自动无缝交接给提权 ak-cap.exe RegisterHotKey）
   syncManagedHotkeys();
@@ -2006,11 +1927,6 @@ app.on('before-quit', (e) => {
 });
 
 app.on('will-quit', () => {
-  if (autoUpdateTimer) {
-    clearTimeout(autoUpdateTimer);
-    autoUpdateTimer = null;
-  }
-  updaterService?.cancelDownload();
   liveWorkbench?.dispose();
   careerIndex.stop();
   clearHotkeyRetry();

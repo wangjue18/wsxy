@@ -17,6 +17,19 @@ const pkgFile = path.join(root, 'package.json');
 const outDir = path.join(root, 'bin');
 const out = path.join(outDir, 'ak-cap.exe');
 const force = process.argv.includes('--force');
+// WinDivert 2.2.2（LGPLv3 / GPLv2 双许可）：运行时 DLL 与签名驱动随 ak-cap 一起分发。
+const wdInputDir = path.join(nativeDir, 'windivert', 'x64');
+const wdHeader = path.join(nativeDir, 'windivert', 'include', 'windivert.h');
+const wdFiles = ['WinDivert.dll', 'WinDivert64.sys'];
+const wdOutputs = wdFiles.map((f) => path.join(outDir, f));
+
+function ensureWindivertRuntime() {
+  for (let i = 0; i < wdFiles.length; i++) {
+    const from = path.join(wdInputDir, wdFiles[i]);
+    if (!fs.existsSync(from)) throw new Error(`缺少 WinDivert 运行时文件：${from}`);
+    fs.copyFileSync(from, wdOutputs[i]);
+  }
+}
 
 const cross = process.platform === 'linux' && process.env.AK_CROSS_WIN === '1';
 if (process.platform !== 'win32' && !cross) {
@@ -36,16 +49,19 @@ function readAppVersion() {
 }
 
 if (!cross && !force && fs.existsSync(out)) {
-  const inputs = [src, rcFile, manifestFile, pkgFile].filter((f) => fs.existsSync(f));
+  const inputs = [src, rcFile, manifestFile, pkgFile, wdHeader, ...wdFiles.map((f) => path.join(wdInputDir, f))]
+    .filter((f) => fs.existsSync(f));
   const latestSrcMtime = Math.max(...inputs.map((f) => fs.statSync(f).mtimeMs));
   const outMtime = fs.statSync(out).mtimeMs;
-  if (outMtime >= latestSrcMtime && fs.statSync(out).size > 4096) {
+  if (outMtime >= latestSrcMtime && fs.statSync(out).size > 4096 && wdOutputs.every((f) => fs.existsSync(f))) {
+    ensureWindivertRuntime();
     console.log(`ak-cap.exe is up to date (${Math.round(fs.statSync(out).size / 1024)} KB)`);
     process.exit(0);
   }
 }
 
 fs.mkdirSync(outDir, { recursive: true });
+ensureWindivertRuntime();
 
 function which(cmd) {
   const r = spawnSync('where', [cmd], { encoding: 'utf8', windowsHide: true });

@@ -40,7 +40,9 @@ ArkDPS 的程序本体未内置（其非商业许可需要先确认是否允许�
 ## 模块与边界
 
 - 一个独立设计的 Windows 桌面工作台。Arknights Live 与 StrongholdAssistant 均已内置并由 WSYX 自动定位；ArkDPS 在打包版只保留历史摘要导入。开发运行（非打包态）仍保留可选的外部程序选择与启动入口，供开发者对照。
-- 内置 Arknights Live 是 [upstreams/arknights-live](upstreams/arknights-live) 下的自有 fork，基线为上游 `d0ad634639818660bf15aa88abaeb30b249950cb`（v0.3.1）。主进程只有一处行为改动：供 WSYX 启动时开启的只读导出钩子；另外在打包配置中补充了首领评测脚本、引擎/数据与 CommonJS 作用域文件。详见 [内置上游说明](docs/EMBEDDED.md)。
+- 内置 Arknights Live 是 [upstreams/arknights-live](upstreams/arknights-live) 下的自有 fork，基线为上游 `d0ad634639818660bf15aa88abaeb30b249950cb`（v0.3.1）。主进程有两类行为改动：供 WSYX 启动时开启的只读导出钩子，以及移除上游的在线自动/手动更新；另外在打包配置中补充了首领评测脚本、引擎/数据与 CommonJS 作用域文件。详见 [内置上游说明](docs/EMBEDDED.md)。
+- 内置 Arknights Live 已移除上游的在线自动/手动更新功能、更新界面与 `ak-updater.exe`：它不会在后台检查、下载或替换自身，只能随新的 WSYX 安装包更新。
+- 内置 Arknights Live 默认使用随包的 WinDivert 被动抓包，无需 Npcap；设置中仍可切换到自动回退、Npcap 或 Windows 原生免驱动（ETW）。
 - 内置 StrongholdAssistant 是 [upstreams/stronghold-assistant](upstreams/stronghold-assistant) 下的上游 v1.5.0 fork（基线提交 `7deea81f2eca54d3bf0c5391ed3ef67f1a48d981`），保留上游运行时行为，由 .NET 8 SDK 自包含发布并随包携带数据、界面、许可证与 VC++ 运行库。它运行时需要系统 WebView2（Windows 11 自带，Windows 10 通常已装）；在部分机器上按它自己的设置会请求管理员权限以识别/叠加游戏窗口。
 - Arknights Live JSONL、StrongholdAssistant MatchRecord JSON（单条或数组）、ArkDPS BattleRecord JSON 的历史摘要导入。
 - 本地持久化、导入去重、来源标记、伤害/治疗/护盾摘要、每回合资金、手动关联多来源记录。

@@ -20,13 +20,6 @@ import type { RoundMark, Step } from '../../src/engine/engine';
 import type { WsyxTacticsState } from '@shared/wsyx-tactics';
 import type { SimPreferences } from '../../src/main/sim-service';
 import type { VideoPreferences } from '../../src/live/video-prefs';
-import {
-  INITIAL_UPDATER_UI_STATE,
-  reduceUpdaterApplyResult,
-  reduceUpdaterDownloadResult,
-  reduceUpdaterStatePush,
-  type UpdaterBannerUiState,
-} from '@shared/updater-ui';
 import { Career } from './career/Career';
 import type { CompanionProps } from './career/Companion';
 import { ReplayView } from './components/ReplayView';
@@ -52,11 +45,11 @@ function readDevMode(): boolean {
 function readCaptureBackend(): CaptureBackend {
   try {
     const v = window.localStorage.getItem(CAPTURE_BACKEND_KEY);
-    if (v === 'auto' || v === 'npcap' || v === 'etw') return v;
+    if (v === 'auto' || v === 'npcap' || v === 'etw' || v === 'windivert') return v;
   } catch {
     // ignore
   }
-  return 'auto';
+  return 'windivert';
 }
 
 function readCaptureNic(): string {
@@ -121,8 +114,6 @@ export function StudioApp() {
   const [videoPrefs, setVideoPrefs] = useState<VideoPreferences | null>(null);
   const [overlayStatus, setOverlayStatus] = useState<OverlayRuntimeStatus | null>(null);
   const [overlayPrefs, setOverlayPrefs] = useState<OverlayPreferences | null>(null);
-  const [updateUi, setUpdateUi] = useState<UpdaterBannerUiState>(INITIAL_UPDATER_UI_STATE);
-
   const [routeData, setRouteData] = useState<unknown>(null);
   const [terrainBundle, setTerrainBundle] = useState<TerrainBundle | null>(null);
 
@@ -194,7 +185,6 @@ export function StudioApp() {
   useEffect(() => {
     if (!api) return;
     let gotOverlayPrefsPush = false;
-    let gotUpdaterPush = false;
     const updateLive = (payload: LiveSummary) => {
       setListening(payload.listening);
       setLive(payload.live);
@@ -229,14 +219,6 @@ export function StudioApp() {
         gotOverlayPrefsPush = true;
         setOverlayPrefs(p);
       }),
-      ...(api.onUpdaterState
-        ? [
-            api.onUpdaterState((st) => {
-              gotUpdaterPush = true;
-              setUpdateUi((prev) => reduceUpdaterStatePush(prev, st));
-            }),
-          ]
-        : []),
       api.onRecordsChanged((payload) => {
         if (Array.isArray(payload.records)) {
           ++listRequest.current;
@@ -270,9 +252,6 @@ export function StudioApp() {
     }).catch(() => {});
     void api.simPreferences().then((sp) => {
       if (sp) setSimPrefs(sp);
-    }).catch(() => {});
-    void api.updaterState?.().then((st) => {
-      if (st && !gotUpdaterPush) setUpdateUi((prev) => reduceUpdaterStatePush(prev, st));
     }).catch(() => {});
     void refreshLiveSources();
     void api.ready();
@@ -425,7 +404,8 @@ export function StudioApp() {
           data.canCapture &&
           data.autoHwnd !== lastAttempt.current &&
           (captureBackendRef.current !== 'npcap' || data.npcapReady) &&
-          (captureBackendRef.current !== 'etw' || data.etwReady)
+          (captureBackendRef.current !== 'etw' || data.etwReady) &&
+          (captureBackendRef.current !== 'windivert' || data.windivertReady)
         ) {
           await auto.current.start(data.autoHwnd);
         }
@@ -459,75 +439,6 @@ export function StudioApp() {
     if (!api) return;
     const updated = await api.setSimPreferences(patch);
     if (updated) setSimPrefs(updated);
-  };
-
-  const handleUpdateCheck = async () => {
-    if (!api?.updaterCheck) return;
-    setUpdateUi((prev) => ({ ...prev, applyError: '', dismissedKey: '', showErrorBar: false }));
-    try {
-      const st = await api.updaterCheck();
-      if (st) setUpdateUi((prev) => reduceUpdaterStatePush(prev, st));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '检查更新失败，请稍后重试';
-      setUpdateUi((prev) =>
-        prev.updateState ? { ...prev, updateState: { ...prev.updateState, status: 'error', error: msg } } : prev,
-      );
-    }
-  };
-
-  const handleUpdateDownload = async () => {
-    if (!api?.updaterDownload) return;
-    setUpdateUi((prev) => ({ ...prev, applyError: '', dismissedKey: '', showErrorBar: true }));
-    try {
-      const st = await api.updaterDownload();
-      if (st) setUpdateUi((prev) => reduceUpdaterDownloadResult(prev, st));
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '下载更新失败，请稍后重试';
-      setUpdateUi((prev) => ({
-        ...prev,
-        updateState: prev.updateState ? { ...prev.updateState, status: 'error', error: msg } : prev.updateState,
-        showErrorBar: true,
-      }));
-    }
-  };
-
-  const handleUpdateCancel = async () => {
-    if (!api?.updaterCancel) return;
-    setUpdateUi((prev) => ({ ...prev, showErrorBar: false }));
-    try {
-      const st = await api.updaterCancel();
-      if (st) setUpdateUi((prev) => reduceUpdaterStatePush(prev, st));
-    } catch {
-      /* 忽略取消时的 IPC 异常 */
-    }
-  };
-
-  const handleUpdateApply = async () => {
-    if (!api?.updaterApply) return;
-    setUpdateUi((prev) => ({ ...prev, applyError: '', showErrorBar: true }));
-    try {
-      const res = await api.updaterApply();
-      if (res && !res.ok) {
-        const latest = await api.updaterState?.().catch(() => null);
-        setUpdateUi((prev) => reduceUpdaterApplyResult(prev, res, latest ?? null));
-      } else if (res?.ok) {
-        setUpdateUi((prev) => reduceUpdaterApplyResult(prev, res, prev.updateState));
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '启动更新程序失败';
-      setUpdateUi((prev) => ({ ...prev, applyError: msg, showErrorBar: prev.updateState?.status === 'error' }));
-    }
-  };
-
-  const handleUpdateOpenUrl = (url: string) => {
-    setUpdateUi((prev) => ({ ...prev, applyError: '' }));
-    void api?.updaterOpenUrl?.(url)
-      .then((opened) => {
-        if (!opened) setUpdateUi((prev) => ({ ...prev, applyError: '无法打开该下载链接，请重新检查更新后再试' }));
-      })
-      .catch(() => {
-        setUpdateUi((prev) => ({ ...prev, applyError: '打开外部下载链接失败，请手动复制或稍后重试' }));
-      });
   };
 
   const devFeatures = Boolean(appInfo?.devFeatures);
@@ -580,17 +491,6 @@ export function StudioApp() {
     onVideoPrefsPatch: (p) => void handleVideoPrefsPatch(p),
     simPrefs,
     onSimPrefsPatch: (p) => void handleSimPrefsPatch(p),
-    updateState: updateUi.updateState,
-    updateApplyError: updateUi.applyError,
-    dismissedUpdateKey: updateUi.dismissedKey,
-    showUpdateErrorBar: updateUi.showErrorBar,
-    onUpdateCheck: () => void handleUpdateCheck(),
-    onUpdateDownload: () => void handleUpdateDownload(),
-    onUpdateCancel: () => void handleUpdateCancel(),
-    onUpdateApply: () => void handleUpdateApply(),
-    onUpdateOpenUrl: handleUpdateOpenUrl,
-    onDismissUpdate: (key) => setUpdateUi((prev) => ({ ...prev, dismissedKey: key })),
-    onDismissUpdateError: () => setUpdateUi((prev) => ({ ...prev, showErrorBar: false })),
     devMode: effectiveDevMode,
     onToggleDevMode: handleToggleDevMode,
   };

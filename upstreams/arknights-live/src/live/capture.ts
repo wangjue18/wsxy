@@ -21,7 +21,8 @@ import * as path from 'node:path';
 import { TextDecoder } from 'node:util';
 import { DEFAULT_BATTLE_PORTS_SPEC } from '../engine/net';
 
-export type CaptureBackend = 'auto' | 'npcap' | 'etw';
+export type CaptureBackend = 'auto' | 'npcap' | 'etw' | 'windivert';
+export const DEFAULT_CAPTURE_BACKEND: CaptureBackend = 'windivert';
 
 export interface IfInfo {
   index: number;
@@ -34,7 +35,7 @@ export interface IfInfo {
   /** 推荐用于抓包 */
   recommended: boolean;
   /** 该接口适用的抓包后端 */
-  backend?: 'npcap' | 'etw';
+  backend?: 'npcap' | 'etw' | 'windivert';
 }
 
 export interface CaptureStatus {
@@ -42,7 +43,7 @@ export interface CaptureStatus {
   detail: string;
   pcap: string | null;
   updatedAt: string | null;
-  loopback?: 'npcap' | 'raw' | 'off' | 'primary' | null;
+  loopback?: 'npcap' | 'raw' | 'off' | 'primary' | 'windivert' | null;
   localProxy?: string | null;
   etwStats?: string;
 }
@@ -90,6 +91,14 @@ export function npcapPresent(): boolean {
   return ['C:\\Windows\\System32\\Npcap\\wpcap.dll', 'C:\\Windows\\System32\\wpcap.dll'].some((f) => fs.existsSync(f));
 }
 
+/** 默认的 WinDivert 后端：内置 ak-cap.exe 同目录需要 WinDivert.dll + WinDivert64.sys。 */
+export function windivertPresent(capturerExe?: string): boolean {
+  const cap = findCapturer(capturerExe);
+  if (!cap || cap.kind !== 'builtin') return false;
+  const dir = path.dirname(cap.exe);
+  return fs.existsSync(path.join(dir, 'WinDivert.dll')) && fs.existsSync(path.join(dir, 'WinDivert64.sys'));
+}
+
 /** Windows 系统自带的原生 NDIS 抓包驱动（ndiscap.sys，Win7~Win11 出厂内置，免装 Npcap）。 */
 export function etwAvailable(): boolean {
   if (process.platform !== 'win32') return false;
@@ -99,8 +108,8 @@ export function etwAvailable(): boolean {
 
 /** 规范化抓包后端参数。 */
 export function normalizeCaptureBackend(raw: unknown): CaptureBackend {
-  if (raw === 'npcap' || raw === 'etw' || raw === 'auto') return raw;
-  return 'auto';
+  if (raw === 'npcap' || raw === 'etw' || raw === 'windivert' || raw === 'auto') return raw;
+  return DEFAULT_CAPTURE_BACKEND;
 }
 
 /** 起子进程收 stdout：**异步**，不阻塞主进程；监听 close 并用 Buffer[] 拼接避免多字节 UTF-8 截断与 exit 早于 stdout 竞态。 */
@@ -325,17 +334,60 @@ function buildEtwInterfaces(net: NetInfo): IfInfo[] {
   return [...list, ...extras];
 }
 
-/** 列出可抓包网卡（按 CaptureBackend 分槽缓存 5 秒 + 并发去重，杜绝 auto 回退污染 npcap 缓存）。 */
+function buildWindivertInterfaces(): IfInfo[] {
+  return [
+    {
+      index: 0,
+      name: 'windivert:all',
+      desc: 'WinDivert · 全部流量（含本机回环，实验）',
+      ip: '',
+      virtual: false,
+      recommended: true,
+      backend: 'windivert',
+    },
+    {
+      index: -1,
+      name: 'windivert:loopback',
+      desc: 'WinDivert · 本机回环（加速器本地代理）',
+      ip: '',
+      virtual: false,
+      recommended: false,
+      backend: 'windivert',
+    },
+    {
+      index: -2,
+      name: 'windivert:physical',
+      desc: 'WinDivert · Wi-Fi / 以太网（非回环）',
+      ip: '',
+      virtual: false,
+      recommended: false,
+      backend: 'windivert',
+    },
+  ];
+}
+
+/** 列出可抓包网卡（按 CaptureBackend 分槽缓存 5 秒 + 并发去重，杜绝 auto 回退污染 npcap 缓存；默认 WinDivert）。 */
 export function listInterfaces(
   force = false,
   preferredBuiltinExe?: string,
-  backend: CaptureBackend = 'auto',
+  backend: CaptureBackend = DEFAULT_CAPTURE_BACKEND,
 ): Promise<IfInfo[]> {
   const cacheKey = normalizeCaptureBackend(backend);
   const cap = findCapturer(preferredBuiltinExe);
   const canEtw = etwAvailable() && cap?.kind === 'builtin';
-  const reqMode: 'npcap' | 'etw' =
-    cacheKey === 'etw' ? 'etw' : cacheKey === 'npcap' ? 'npcap' : npcapPresent() ? 'npcap' : canEtw ? 'etw' : 'npcap';
+  const canWindivert = cap?.kind === 'builtin' && windivertPresent(cap.exe);
+  const reqMode: 'npcap' | 'etw' | 'windivert' =
+    cacheKey === 'windivert'
+      ? 'windivert'
+      : cacheKey === 'etw'
+        ? 'etw'
+        : cacheKey === 'npcap'
+          ? 'npcap'
+          : npcapPresent()
+            ? 'npcap'
+            : canEtw
+              ? 'etw'
+              : 'npcap';
 
   const cached = ifCache.get(cacheKey);
   if (!force && cached && Date.now() - cached.at < 5000) return Promise.resolve(cached.list);
@@ -344,6 +396,12 @@ export function listInterfaces(
 
   const task = (async (): Promise<IfInfo[]> => {
     if (!cap) return [];
+    if (reqMode === 'windivert') {
+      if (!canWindivert) return [];
+      const list = buildWindivertInterfaces();
+      ifCache.set(cacheKey, { at: Date.now(), list });
+      return list;
+    }
     if (reqMode === 'etw') {
       if (!canEtw) return [];
       const net = await readNetInfo(preferredBuiltinExe);
@@ -604,8 +662,11 @@ export class LiveCapture {
     if (isNativeBuiltin) {
       const portsSpec = this.opts.ports ?? DEFAULT_BATTLE_PORTS_SPEC;
       const bpf = portsToBpfFilter(portsSpec);
-      const backend = normalizeCaptureBackend(this.opts.backend);
-      const ifaceArg = this.opts.ifName || (backend === 'etw' ? 'etw:all' : String(this.opts.ifIndex));
+  const backend = normalizeCaptureBackend(this.opts.backend);
+  const ifaceArg =
+    backend === 'windivert'
+      ? (this.opts.ifName || '').replace(/^windivert:/i, '') || 'all'
+      : this.opts.ifName || (backend === 'etw' ? 'etw:all' : String(this.opts.ifIndex));
       const capArgs = [
         '-q',
         '--backend',
@@ -729,7 +790,8 @@ export class LiveCapture {
       const raw = fs.readFileSync(this.statusFile, 'utf8').replace(/^\uFEFF/, '');
       const j = JSON.parse(raw);
       const lb =
-        j.loopback === 'npcap' || j.loopback === 'raw' || j.loopback === 'off' || j.loopback === 'primary'
+        j.loopback === 'npcap' || j.loopback === 'raw' || j.loopback === 'off' || j.loopback === 'primary' ||
+        j.loopback === 'windivert'
           ? j.loopback
           : null;
       const localProxy = typeof j.localProxy === 'string' && j.localProxy.trim() ? j.localProxy.trim() : null;

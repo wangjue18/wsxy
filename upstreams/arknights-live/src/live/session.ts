@@ -25,6 +25,7 @@ import {
   listInterfaces,
   normalizeCaptureBackend,
   npcapPresent,
+  windivertPresent,
 } from './capture';
 import { PcapngTail } from './pcapng-tail';
 import { FlowEvent, FlowTracker } from './flows';
@@ -350,6 +351,8 @@ export class LiveSession extends EventEmitter {
     }
     const hasNpcap = npcapPresent();
     const hasEtw = typeof etwAvailable === 'function' && etwAvailable() && capturer?.kind === 'builtin';
+    const hasWindivert =
+      capturer?.kind === 'builtin' && typeof windivertPresent === 'function' && windivertPresent(capturer.exe);
     const reqBackend: CaptureBackend =
       typeof normalizeCaptureBackend === 'function'
         ? normalizeCaptureBackend(opts.captureBackend)
@@ -363,12 +366,23 @@ export class LiveSession extends EventEmitter {
     if (reqBackend === 'npcap' && !hasNpcap) {
       throw new Error('缺少 Npcap 驱动：请前往 https://npcap.com/ 下载并安装官方 Npcap，或将抓包模式切换为「Windows 原生（免 Npcap）」');
     }
+    if (reqBackend === 'windivert' && !hasWindivert) {
+      throw new Error('缺少 WinDivert 运行时（bin/WinDivert.dll 与 WinDivert64.sys），请重新安装 WSYX 或改用其他抓包方式');
+    }
     if (reqBackend === 'auto' && !hasNpcap && !hasEtw) {
       throw new Error('缺少 Npcap 驱动且系统原生抓包不可用：请前往 https://npcap.com/ 下载并安装官方 Npcap（约 1 MB，无需安装 Wireshark；装完重启一次）');
     }
 
     const effectiveBackend: CaptureBackend =
-      reqBackend === 'etw' ? 'etw' : reqBackend === 'npcap' ? 'npcap' : hasNpcap ? 'auto' : 'etw';
+      reqBackend === 'windivert'
+        ? 'windivert'
+        : reqBackend === 'etw'
+          ? 'etw'
+          : reqBackend === 'npcap'
+            ? 'npcap'
+            : hasNpcap
+              ? 'auto'
+              : 'etw';
     const ifaces = await listInterfaces(true, builtinExe, effectiveBackend);
     const fellBackToEtw =
       effectiveBackend === 'auto' && ifaces.length > 0 && ifaces.every((i) => i.backend === 'etw');
@@ -472,9 +486,11 @@ export class LiveSession extends EventEmitter {
         ? 'etw'
         : /backend=npcap\b/i.test(runningDetail)
           ? 'npcap'
-          : isEtwMode
-            ? 'etw'
-            : 'npcap';
+          : /backend=windivert\b/i.test(runningDetail)
+            ? 'windivert'
+            : isEtwMode
+              ? 'etw'
+              : 'npcap';
       this.log('info', 'capture running', {
         backend: actualBackend,
         loopback: this.detectedLoopbackKind,

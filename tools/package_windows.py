@@ -20,6 +20,9 @@ REQUIRED = (
     'resources/vendor/wsyx/src/tactics/worker.js',
     'resources/vendor/wsyx/src/tactics/exporter.cjs',
     'resources/vendor/stronghold-sim/server/match/board.js',
+    'resources/bin/WinDivert.dll',
+    'resources/bin/WinDivert64.sys',
+    'resources/licenses/WinDivert-LICENSE.txt',
 )
 NOTICE = """Live integrated build
 Source and modifications: https://github.com/wangjue18/wsyx
@@ -27,11 +30,17 @@ Live upstream: https://github.com/c-x-b/arknights-live
 Live is GPL-3.0-or-later. See resources/LICENSE and the source repository.
 The workbench, tactics, historical import and comparison modules are bundled inside Live.
 Start arknights-live.exe. WSYX.exe and StrongholdAssistant.exe are not required.
+Online auto-update is removed; the fork is updated by installing a newer WSYX package.
+The experimental opt-in WinDivert 2.2.2 backend bundles WinDivert.dll, WinDivert64.sys
+and their license (LGPL-3.0-or-later / GPL-2.0-or-later).
 """
 def package(live_dir, out):
     missing = [rel for rel in REQUIRED if not (live_dir / rel).is_file()]
     if missing:
         raise SystemExit('Incomplete Live build. Run npm run build:live on Windows first. Missing ' + ', '.join(missing))
+    for forbidden in ('resources/bin/ak-updater.exe', 'resources/app/dist/main/updater.js'):
+        if (live_dir / forbidden).exists():
+            raise SystemExit('Build still contains removed updater component: ' + forbidden + '. Rebuild with "npm run build:live".')
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for file in sorted(live_dir.rglob('*')):

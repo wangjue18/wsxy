@@ -18,14 +18,17 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 const exe = path.join(root, 'bin', 'ak-cap.exe');
 const {
+  DEFAULT_CAPTURE_BACKEND,
   etwAvailable,
   findCapturer,
   getLastEgressInfo,
   listInterfaces,
+  normalizeCaptureBackend,
   npcapPresent,
   portsToBpfFilter,
   quoteWinArg,
   quoteForStartProcess,
+  windivertPresent,
 } = require('../dist/live/capture');
 const { readPcapng } = require('../dist/engine/pcapng');
 const { l3Of, tcpOf } = require('../dist/engine/net');
@@ -120,7 +123,8 @@ async function testCaptureLaunchAndFastStop() {
     const sNativeAdmin = spawned.at(-1);
     assert.equal(sNativeAdmin.bin, nativeCapPath, '原生 ak-cap.exe 管理员态应直接 spawn ak-cap.exe，不走 PowerShell');
     assert(!sNativeAdmin.args.includes('--elevate'), '管理员态不应带 --elevate');
-    assert(sNativeAdmin.args.includes('--backend') && sNativeAdmin.args.includes('auto'));
+    assert(sNativeAdmin.args.includes('--backend') && sNativeAdmin.args.includes('windivert'),
+      '未指定抓包方式时原生 ak-cap.exe 应默认使用 WinDivert');
     assert(sNativeAdmin.args.includes('--ports') && sNativeAdmin.args.includes('6000-6009,6100-6109'));
     assert(
       sNativeAdmin.args.includes('--status-file') &&
@@ -508,12 +512,26 @@ async function testSessionZeroNpcapFallback() {
     console.log(`PASS ETW zero-driver interface list: ${etwIfaces.length} entries (default=${etwIfaces[0].name})`);
   }
 
+  if (windivertPresent(exe)) {
+    assert.equal(DEFAULT_CAPTURE_BACKEND, 'windivert');
+    assert.equal(normalizeCaptureBackend(undefined), 'windivert');
+    assert.equal(normalizeCaptureBackend('invalid'), 'windivert');
+    const defaultIfaces = await listInterfaces(true, exe);
+    assert(defaultIfaces.length > 0 && defaultIfaces.every((i) => i.backend === 'windivert'),
+      '未指定抓包方式时应默认枚举 WinDivert 接口');
+    const wdIfaces = await listInterfaces(true, exe, 'windivert');
+    assert(wdIfaces.some((i) => i.name === 'windivert:all' && i.recommended), 'WinDivert 枚举应返回全部流量推荐项');
+    assert(wdIfaces.some((i) => i.name === 'windivert:loopback'), 'WinDivert 枚举应返回本机回环项');
+    assert(wdIfaces.some((i) => i.name === 'windivert:physical'), 'WinDivert 枚举应返回非回环项');
+    console.log(`PASS WinDivert default interface list: ${wdIfaces.map((i) => i.name).join(', ')}`);
+  }
+
   if (!npcapPresent()) {
     console.log('SKIP live Npcap checks (Npcap not installed on this machine)');
     return;
   }
 
-  const ifaces = await listInterfaces(true, exe);
+  const ifaces = await listInterfaces(true, exe, 'npcap');
   assert(ifaces.length > 0, 'ak-cap -D 应至少枚举出 1 张网卡');
   assert(ifaces.some((i) => i.recommended), '应能选出推荐网卡');
   const egressInfo = getLastEgressInfo();

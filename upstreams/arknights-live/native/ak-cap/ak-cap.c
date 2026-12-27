@@ -48,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include "windivert/include/windivert.h"
 
 #ifndef SIO_RCVALL
 #define SIO_RCVALL _WSAIOW(IOC_VENDOR, 1)
@@ -173,6 +174,78 @@ typedef struct {
 static volatile LONG g_stop_requested = 0;
 static PVOID volatile g_active_handle = NULL;
 static wpcap_api_t g_pcap = {0};
+static bool file_exists_w(const wchar_t *wpath);
+
+/* -------------------- WinDivert 2.2.2 (optional, dynamically loaded) -------------------- */
+
+typedef HANDLE (WINAPI *fn_wd_open)(const char *, WINDIVERT_LAYER, INT16, UINT64);
+typedef BOOL (WINAPI *fn_wd_recv)(HANDLE, VOID *, UINT, UINT *, WINDIVERT_ADDRESS *);
+typedef BOOL (WINAPI *fn_wd_shutdown)(HANDLE, WINDIVERT_SHUTDOWN);
+typedef BOOL (WINAPI *fn_wd_close)(HANDLE);
+typedef BOOL (WINAPI *fn_wd_setparam)(HANDLE, WINDIVERT_PARAM, UINT64);
+typedef BOOL (WINAPI *fn_wd_getparam)(HANDLE, WINDIVERT_PARAM, UINT64 *);
+
+typedef struct {
+    HMODULE dll;
+    fn_wd_open open;
+    fn_wd_recv recv;
+    fn_wd_shutdown shutdown;
+    fn_wd_close close;
+    fn_wd_setparam setparam;
+    fn_wd_getparam getparam;
+} ak_windivert_api_t;
+
+static void unload_windivert(ak_windivert_api_t *api) {
+    if (api->dll) FreeLibrary(api->dll);
+    memset(api, 0, sizeof(*api));
+}
+
+static bool load_windivert(ak_windivert_api_t *api, char *err, size_t err_cap) {
+    memset(api, 0, sizeof(*api));
+    wchar_t exe_path[MAX_PATH * 4] = {0};
+    DWORD n = GetModuleFileNameW(NULL, exe_path, (DWORD)(sizeof(exe_path) / sizeof(exe_path[0])));
+    if (n == 0 || n >= (DWORD)(sizeof(exe_path) / sizeof(exe_path[0]))) {
+        snprintf(err, err_cap, "WinDivert: unable to resolve ak-cap.exe directory");
+        return false;
+    }
+    wchar_t *slash = wcsrchr(exe_path, L'\\');
+    if (!slash) {
+        snprintf(err, err_cap, "WinDivert: invalid ak-cap.exe path");
+        return false;
+    }
+    *slash = L'\0';
+    wchar_t dll_path[MAX_PATH * 4] = {0};
+    swprintf(dll_path, sizeof(dll_path) / sizeof(dll_path[0]), L"%ls\\WinDivert.dll", exe_path);
+    if (!file_exists_w(dll_path)) {
+        snprintf(err, err_cap, "WinDivert.dll not found next to ak-cap.exe (expected WinDivert.dll + WinDivert64.sys)");
+        return false;
+    }
+    api->dll = LoadLibraryExW(dll_path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!api->dll && GetLastError() == ERROR_INVALID_PARAMETER) {
+        api->dll = LoadLibraryExW(dll_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    }
+    if (!api->dll) {
+        snprintf(err, err_cap, "LoadLibrary WinDivert.dll failed (win32=%lu)", (unsigned long)GetLastError());
+        return false;
+    }
+#define LOAD_WD(field, name) \
+    do { \
+        api->field = (fn_wd_##field)(void *)GetProcAddress(api->dll, name); \
+        if (!api->field) { \
+            snprintf(err, err_cap, "WinDivert.dll missing required symbol: %s", name); \
+            unload_windivert(api); \
+            return false; \
+        } \
+    } while (0)
+    LOAD_WD(open, "WinDivertOpen");
+    LOAD_WD(recv, "WinDivertRecv");
+    LOAD_WD(shutdown, "WinDivertShutdown");
+    LOAD_WD(close, "WinDivertClose");
+#undef LOAD_WD
+    api->setparam = (fn_wd_setparam)(void *)GetProcAddress(api->dll, "WinDivertSetParam");
+    api->getparam = (fn_wd_getparam)(void *)GetProcAddress(api->dll, "WinDivertGetParam");
+    return true;
+}
 
 static BOOL WINAPI on_console_ctrl(DWORD ctrl_type) {
     (void)ctrl_type;
@@ -307,7 +380,7 @@ typedef struct {
     wchar_t *log_w;
     const char *tag_u8;
     const char *pcap_u8;
-    const char *loopback_kind; /* "npcap" | "raw" | "off" | "primary" */
+    const char *loopback_kind; /* "npcap" | "raw" | "off" | "primary" | "windivert" */
     char local_proxy[64];      /* e.g. "127.0.0.1:1111" when detected */
     char etw_stats[512];       /* aggregate counters only */
 } cap_runtime_t;
@@ -2698,6 +2771,347 @@ static int run_etw_capture(
     return exit_code;
 }
 
+/* -------------------- WinDivert backend (experimental, passive sniff only) -------------------- */
+
+static bool wd_append(char *buf, size_t cap, size_t *used, const char *fmt, ...) {
+    if (*used >= cap) return false;
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf + *used, cap - *used, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= cap - *used) return false;
+    *used += (size_t)n;
+    return true;
+}
+
+/* WinDivert filter language (tcp.SrcPort/tcp.DstPort/loopback) built from the same --ports spec
+ * used by ETW/Npcap. Ports are also re-checked in user space before the packet reaches pcapng. */
+static bool wd_build_filter(const port_filter_t *pf, const char *scope, char *out, size_t cap) {
+    size_t used = 0;
+    if (!wd_append(out, cap, &used, "tcp")) return false;
+    if (pf->enabled) {
+        if (!wd_append(out, cap, &used, " and (")) return false;
+        bool first = true;
+        for (uint32_t p = 1; p <= 65535U; p++) {
+            if (!(pf->bits[p >> 3] & (uint8_t)(1U << (p & 7)))) continue;
+            uint32_t hi = p;
+            while (hi < 65535U && (pf->bits[(hi + 1U) >> 3] & (uint8_t)(1U << ((hi + 1U) & 7)))) hi++;
+            if (!first && !wd_append(out, cap, &used, " or ")) return false;
+            first = false;
+            if (!wd_append(out, cap, &used,
+                           "((tcp.SrcPort >= %u and tcp.SrcPort <= %u) or (tcp.DstPort >= %u and tcp.DstPort <= %u))",
+                           (unsigned)p, (unsigned)hi, (unsigned)p, (unsigned)hi)) return false;
+            p = hi;
+        }
+        if (!wd_append(out, cap, &used, ")")) return false;
+    }
+    if (scope && _stricmp(scope, "loopback") == 0) {
+        if (!wd_append(out, cap, &used, " and loopback")) return false;
+    } else if (scope && _stricmp(scope, "physical") == 0) {
+        if (!wd_append(out, cap, &used, " and not loopback")) return false;
+    }
+    return true;
+}
+
+typedef struct {
+    ak_windivert_api_t *api;
+    HANDLE wd;
+    const wchar_t *stop_w;
+    volatile LONG *done;
+    uint64_t duration_ms;
+    ULONGLONG start_tick;
+} ak_windivert_watch_t;
+
+static DWORD WINAPI windivert_stop_watcher(LPVOID param) {
+    ak_windivert_watch_t *w = (ak_windivert_watch_t *)param;
+    while (!InterlockedCompareExchange(w->done, 0, 0)) {
+        if (InterlockedCompareExchange(&g_stop_requested, 0, 0) != 0 ||
+            (w->stop_w && file_exists_w(w->stop_w)) ||
+            (w->duration_ms > 0 && (GetTickCount64() - w->start_tick) >= w->duration_ms)) {
+            /* WinDivertRecv() is blocking; shutting the recv side makes it return with an error. */
+            w->api->shutdown(w->wd, WINDIVERT_SHUTDOWN_RECV);
+            break;
+        }
+        Sleep(25);
+    }
+    return 0;
+}
+
+/* Parse one IP packet from WinDivert NETWORK layer. Returns L3 length or 0 when filtered out. */
+static uint32_t wd_match_packet(const uint8_t *pkt, uint32_t len, const port_filter_t *pf,
+                                uint16_t *out_sport, uint16_t *out_dport) {
+    if (len < 40U || (pkt[0] >> 4) != 4U) return 0; /* prototype: IPv4 TCP */
+    if (pkt[9] != 6U) return 0;
+    if ((rd_u16be(pkt + 6) & 0x1fffU) != 0U) return 0; /* non-initial fragment */
+    uint32_t ihl = (uint32_t)(pkt[0] & 0x0fU) * 4U;
+    if (ihl < 20U || ihl > len || len - ihl < 20U) return 0;
+    uint32_t total = (uint32_t)rd_u16be(pkt + 2);
+    if (total == 0U) total = len;
+    if (total < ihl + 20U) return 0;
+    if (total > len) total = len;
+    uint16_t sport = rd_u16be(pkt + ihl);
+    uint16_t dport = rd_u16be(pkt + ihl + 2);
+    if (!port_filter_match(pf, sport, dport)) return 0;
+    if (out_sport) *out_sport = sport;
+    if (out_dport) *out_dport = dport;
+    return total;
+}
+
+static int run_windivert_capture(
+    ak_windivert_api_t *wd,
+    const char *scope_arg,
+    const char *ports_spec,
+    const char *bpf_filter,
+    const char *out_path_u8,
+    const char *stop_file_u8,
+    const char *hotkey_file_u8,
+    const char *fg_flag_u8,
+    const char *esc_flag_u8,
+    cap_runtime_t *rt,
+    uint64_t max_packets,
+    uint64_t duration_ms,
+    bool quiet
+) {
+    int exit_code = 1;
+    wchar_t *stop_w = stop_file_u8 ? utf8_to_wide(stop_file_u8) : NULL;
+    wchar_t *out_w = NULL;
+    FILE *fp = NULL;
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    HANDLE watch_thread = NULL;
+    ak_windivert_watch_t watch_ctx;
+    memset(&watch_ctx, 0, sizeof(watch_ctx));
+    ak_pcap_writer_t writer;
+    memset(&writer, 0, sizeof(writer));
+    bool writer_init = false;
+    ak_hotkeys_t hotkeys;
+    memset(&hotkeys, 0, sizeof(hotkeys));
+    bool hotkeys_ready = false;
+    bool ctrl_ready = false;
+    uint8_t *packet = NULL;
+    char filter[16384] = {0};
+    char fail_detail[512] = {0};
+    const bool admin = is_process_admin();
+    const char *scope = (scope_arg && _stricmp(scope_arg, "loopback") == 0) ? "loopback" :
+                        (scope_arg && _stricmp(scope_arg, "physical") == 0) ? "physical" : "all";
+
+    rt_write_log(rt, "ak-cap %s starting WinDivert backend (pid=%lu, admin=%d, scope=%s, durationMs=%llu)",
+                 AK_CAP_VERSION, (unsigned long)GetCurrentProcessId(), admin ? 1 : 0, scope,
+                 (unsigned long long)duration_ms);
+
+    if (stop_w && file_exists_w(stop_w)) {
+        rt_write_log(rt, "stop already requested before start");
+        DeleteFileW(stop_w);
+        rt_write_status(rt, "stopped", "cancelled before start");
+        exit_code = 0;
+        goto wd_done;
+    }
+    if (!admin) {
+        snprintf(fail_detail, sizeof(fail_detail),
+                 "WinDivert 抓包需要管理员权限；当前 ak-cap.exe 未提权，无法打开 WinDivert 驱动");
+        rt_write_log(rt, "failed: %s", fail_detail);
+        rt_write_status(rt, "error", fail_detail);
+        goto wd_done;
+    }
+
+    rt_write_status(rt, "starting", "正在启动 WinDivert 抓包");
+    port_filter_t ports;
+    port_filter_parse(&ports, ports_spec, bpf_filter);
+    if (!wd_build_filter(&ports, scope, filter, sizeof(filter))) {
+        /* Extremely fragmented port lists can exceed the filter buffer; fall back to user-space filtering. */
+        snprintf(filter, sizeof(filter), "tcp%s", _stricmp(scope, "loopback") == 0 ? " and loopback" :
+                 _stricmp(scope, "physical") == 0 ? " and not loopback" : "");
+    }
+
+    handle = wd->open(filter, WINDIVERT_LAYER_NETWORK, 0, WINDIVERT_FLAG_SNIFF | WINDIVERT_FLAG_RECV_ONLY);
+    if (handle == INVALID_HANDLE_VALUE) {
+        DWORD err = GetLastError();
+        if (err == ERROR_ACCESS_DENIED) {
+            snprintf(fail_detail, sizeof(fail_detail), "WinDivert 打开被拒绝 (win32=5)，请以管理员身份启动抓包器");
+        } else if (err == ERROR_SERVICE_DOES_NOT_EXIST) {
+            snprintf(fail_detail, sizeof(fail_detail), "WinDivert 驱动未安装 (win32=%lu)；请确认 WinDivert64.sys 位于 ak-cap.exe 同目录",
+                     (unsigned long)err);
+        } else {
+            snprintf(fail_detail, sizeof(fail_detail), "WinDivertOpen 失败 (win32=%lu)", (unsigned long)err);
+        }
+        rt_write_log(rt, "failed: %s", fail_detail);
+        rt_write_status(rt, "error", fail_detail);
+        goto wd_done;
+    }
+    rt_write_log(rt, "WinDivert opened: filter=[%s] layer=NETWORK flags=SNIFF|RECV_ONLY", filter);
+    if (wd->setparam) {
+        wd->setparam(handle, WINDIVERT_PARAM_QUEUE_TIME, 4000);
+        wd->setparam(handle, WINDIVERT_PARAM_QUEUE_SIZE, 8U * 1024U * 1024U);
+    }
+    if (wd->getparam) {
+        UINT64 version_major = 0;
+        if (wd->getparam(handle, WINDIVERT_PARAM_VERSION_MAJOR, &version_major)) {
+            rt_write_log(rt, "WinDivert driver major=%llu", (unsigned long long)version_major);
+        }
+    }
+
+    out_w = utf8_to_wide(out_path_u8);
+    if (!out_w) {
+        snprintf(fail_detail, sizeof(fail_detail), "输出路径无效");
+        rt_write_log(rt, "failed: invalid output path");
+        rt_write_status(rt, "error", fail_detail);
+        goto wd_done;
+    }
+    fp = _wfsopen(out_w, L"wb", _SH_DENYNO);
+    if (!fp) {
+        snprintf(fail_detail, sizeof(fail_detail), "无法创建抓包文件 (errno=%d)", errno);
+        rt_write_log(rt, "failed: %s", fail_detail);
+        rt_write_status(rt, "error", fail_detail);
+        goto wd_done;
+    }
+    if (!write_pcapng_header_ex(fp, 101U, false, 0U, AK_SNAPLEN)) {
+        snprintf(fail_detail, sizeof(fail_detail), "写入 pcapng 文件头失败");
+        rt_write_log(rt, "failed: %s", fail_detail);
+        rt_write_status(rt, "error", fail_detail);
+        goto wd_done;
+    }
+    pcap_writer_init(&writer, fp, 48ULL, max_packets);
+    writer_init = true;
+    rt->loopback_kind = "windivert";
+
+    hotkeys_init(&hotkeys, hotkey_file_u8, fg_flag_u8, esc_flag_u8, rt);
+    hotkeys_ready = true;
+
+    char run_detail[224];
+    snprintf(run_detail, sizeof(run_detail), "ak-cap pid=%lu (backend=windivert, linktype=101, scope=%s)",
+             (unsigned long)GetCurrentProcessId(), scope);
+    rt_write_log(rt, "running: %s filter=[%s] hotkeys=%d -> %s", run_detail, filter,
+                 hotkeys.enabled ? 1 : 0, out_path_u8);
+    rt_write_status(rt, "running", run_detail);
+    if (!quiet) {
+        fprintf(stderr, "Capturing via WinDivert (scope=%s, filter=%s)\n", scope, filter);
+        fflush(stderr);
+    }
+
+    SetConsoleCtrlHandler(on_console_ctrl, TRUE);
+    ctrl_ready = true;
+    packet = (uint8_t *)malloc(65535);
+    if (!packet) {
+        snprintf(fail_detail, sizeof(fail_detail), "内存不足");
+        goto wd_done;
+    }
+
+    ULONGLONG start_tick = GetTickCount64();
+    watch_ctx.api = wd;
+    watch_ctx.wd = handle;
+    watch_ctx.stop_w = stop_w;
+    watch_ctx.start_tick = start_tick;
+    watch_ctx.duration_ms = duration_ms;
+
+    /* The watcher needs a LONG flag that outlives it; use a dedicated local. */
+    volatile LONG watcher_done = 0;
+    watch_ctx.done = &watcher_done;
+    watch_thread = CreateThread(NULL, 0, windivert_stop_watcher, &watch_ctx, 0, NULL);
+    if (!watch_thread) {
+        snprintf(fail_detail, sizeof(fail_detail), "创建 WinDivert 停止监视线程失败");
+        goto wd_done;
+    }
+
+    uint64_t total = 0, loopback_total = 0, matched = 0, c2s = 0, s2c = 0, both = 0, written_try = 0;
+    uint64_t loopback_c2s = 0, loopback_s2c = 0;
+    ULONGLONG last_stats = start_tick;
+    while (InterlockedCompareExchange(&g_stop_requested, 0, 0) == 0) {
+        WINDIVERT_ADDRESS addr;
+        memset(&addr, 0, sizeof(addr));
+        UINT recv_len = 0;
+        BOOL ok = wd->recv(handle, packet, 65535U, &recv_len, &addr);
+        if (!ok) {
+            DWORD err = GetLastError();
+            if (err == ERROR_OPERATION_ABORTED || err == ERROR_NO_DATA || err == ERROR_CANCELLED) {
+                break; /* stop-file / duration / console stop */
+            }
+            snprintf(fail_detail, sizeof(fail_detail), "WinDivertRecv 失败 (win32=%lu)", (unsigned long)err);
+            rt_write_log(rt, "failed: %s", fail_detail);
+            break;
+        }
+        total++;
+        if (addr.Loopback) loopback_total++;
+        uint16_t sport = 0, dport = 0;
+        uint32_t l3_len = wd_match_packet(packet, (uint32_t)recv_len, &ports, &sport, &dport);
+        if (!l3_len) continue;
+        matched++;
+        bool dp = !ports.enabled || ((ports.bits[dport >> 3] & (uint8_t)(1U << (dport & 7))) != 0);
+        bool sp = !ports.enabled || ((ports.bits[sport >> 3] & (uint8_t)(1U << (sport & 7))) != 0);
+        if (dp && !sp) { c2s++; if (addr.Loopback) loopback_c2s++; }
+        else if (sp && !dp) { s2c++; if (addr.Loopback) loopback_s2c++; }
+        else both++;
+
+        uint64_t ts_us = now_unix_us();
+        written_try++;
+        if (!pcap_writer_write(&writer, 0U, ts_us, l3_len, l3_len, packet, addr.Loopback ? true : false)) {
+            snprintf(fail_detail, sizeof(fail_detail), "写入 pcapng 失败");
+            break;
+        }
+        ULONGLONG now_tick = GetTickCount64();
+        if (now_tick - last_stats >= 10000ULL) {
+            last_stats = now_tick;
+            rt_write_log(rt, "windivert stats: pkts=%llu matched=%llu c2s=%llu s2c=%llu both=%llu loopback=%llu loopback_c2s=%llu loopback_s2c=%llu",
+                         (unsigned long long)total, (unsigned long long)matched, (unsigned long long)c2s,
+                         (unsigned long long)s2c, (unsigned long long)both,
+                         (unsigned long long)loopback_total, (unsigned long long)loopback_c2s,
+                         (unsigned long long)loopback_s2c);
+        }
+    }
+
+    InterlockedExchange(&watcher_done, 1);
+    wd->shutdown(handle, WINDIVERT_SHUTDOWN_RECV);
+    if (watch_thread) {
+        WaitForSingleObject(watch_thread, 1500);
+        CloseHandle(watch_thread);
+        watch_thread = NULL;
+    }
+    rt_write_log(rt, "windivert summary: pkts=%llu matched=%llu written=%llu c2s=%llu s2c=%llu both=%llu loopback=%llu loopback_c2s=%llu loopback_s2c=%llu",
+                 (unsigned long long)total, (unsigned long long)matched, (unsigned long long)written_try,
+                 (unsigned long long)c2s, (unsigned long long)s2c, (unsigned long long)both,
+                 (unsigned long long)loopback_total, (unsigned long long)loopback_c2s,
+                 (unsigned long long)loopback_s2c);
+
+    exit_code = fail_detail[0] ? 1 : 0;
+    {
+        EnterCriticalSection(&writer.lock);
+        uint64_t written = writer.written;
+        uint64_t bytes_written = writer.bytes_written;
+        bool write_failed = writer.write_failed;
+        LeaveCriticalSection(&writer.lock);
+        double mb = (double)bytes_written / (1024.0 * 1024.0);
+        if (write_failed && !fail_detail[0]) {
+            snprintf(fail_detail, sizeof(fail_detail), "写入 pcapng 失败");
+            exit_code = 1;
+        }
+        char msg[384];
+        if (fail_detail[0]) {
+            snprintf(msg, sizeof(msg), "%s（battle.pcapng %.1f MB）", fail_detail, mb);
+            rt_write_log(rt, "failed: %s", msg);
+            rt_write_status(rt, "error", msg);
+        } else {
+            snprintf(msg, sizeof(msg), "battle.pcapng %.1f MB (%llu pkts, backend=windivert)", mb, (unsigned long long)written);
+            rt_write_log(rt, "done: %s (WinDivert c2s=%llu s2c=%llu loopbackPkts=%llu)",
+                         msg, (unsigned long long)c2s, (unsigned long long)s2c,
+                         (unsigned long long)writer.loopback_written);
+            rt_write_status(rt, "stopped", msg);
+        }
+    }
+
+wd_done:
+    if (ctrl_ready) SetConsoleCtrlHandler(on_console_ctrl, FALSE);
+    if (handle != INVALID_HANDLE_VALUE) {
+        wd->shutdown(handle, WINDIVERT_SHUTDOWN_RECV);
+        wd->close(handle);
+    }
+    if (hotkeys_ready) hotkeys_cleanup(&hotkeys);
+    free(packet);
+    if (writer_init) pcap_writer_close(&writer, true);
+    else if (fp) fclose(fp);
+    if (stop_w) DeleteFileW(stop_w);
+    free(out_w);
+    free(stop_w);
+    return exit_code;
+}
+
 /* -------------------- Npcap Subcommands -------------------- */
 
 static int cmd_list_interfaces(const wpcap_api_t *api) {
@@ -3095,7 +3509,8 @@ static void print_usage(void) {
         "  ak-cap -D\n"
         "  ak-cap --net-info\n"
         "  ak-cap [-i <index|device|etw:all|etw:ifIndex>] [-f <bpf>] [--ports <spec>]\n"
-        "         [--backend <auto|npcap|etw>] [--loopback <auto|raw|npcap|off>]\n"
+        "         [--backend <auto|npcap|etw|windivert>] [--loopback <auto|raw|npcap|off>]\n"
+        "         (windivert also accepts -i <loopback|physical|all>; all is the default)\n"
         "         [--proxy-proc <exeName>] [--proxy-pid <pid>] -w <out.pcapng>\n"
         "         [-c <count>] [-a duration:<sec>] [--stop-file <path>] [--status-file <path>]\n"
         "         [--log-file <path>] [--tag <tag>] [--hotkey-file <path>]\n"
@@ -3232,7 +3647,9 @@ int main(void) {
 
     bool has_etw = is_etw_ndiscap_present();
     bool want_npcap_only = (_stricmp(backend, "npcap") == 0);
-    bool want_etw = (_stricmp(backend, "etw") == 0) || (!want_npcap_only && iface && _strnicmp(iface, "etw:", 4) == 0);
+    bool want_windivert = (_stricmp(backend, "windivert") == 0);
+    bool want_etw = !want_windivert &&
+                    ((_stricmp(backend, "etw") == 0) || (!want_npcap_only && iface && _strnicmp(iface, "etw:", 4) == 0));
     if (want_npcap_only && iface && _strnicmp(iface, "etw:", 4) == 0) {
         fprintf(stderr, "ak-cap: --backend npcap cannot be combined with ETW interface '%s'\n", iface);
         rt_write_status(&rt, "error", "参数冲突：Npcap 模式不支持 etw: 接口标识");
@@ -3242,14 +3659,22 @@ int main(void) {
 
     char load_err[256] = {0};
     bool has_npcap = false;
-    if (!want_etw || version_mode || list_mode) {
+    if ((!want_etw && !want_windivert) || version_mode || list_mode) {
         has_npcap = load_wpcap(&g_pcap, load_err, sizeof(load_err));
+    }
+    ak_windivert_api_t wd_api;
+    memset(&wd_api, 0, sizeof(wd_api));
+    char wd_err[256] = {0};
+    bool has_windivert = false;
+    if (want_windivert || version_mode) {
+        has_windivert = load_windivert(&wd_api, wd_err, sizeof(wd_err));
     }
 
     if (version_mode) {
-        printf("ak-cap " AK_CAP_VERSION " (npcap=%s, etw=%s)\n",
+        printf("ak-cap " AK_CAP_VERSION " (npcap=%s, etw=%s, windivert=%s)\n",
                has_npcap ? "ready" : "missing",
-               has_etw ? "ready" : "missing");
+               has_etw ? "ready" : "missing",
+               has_windivert ? "ready" : "missing");
         fflush(stdout);
         goto cleanup_rt;
     }
@@ -3267,6 +3692,20 @@ int main(void) {
     if (!out_path) {
         print_usage();
         rc = 2;
+        goto cleanup_rt;
+    }
+
+    if (want_windivert) {
+        if (!has_windivert) {
+            fprintf(stderr, "ak-cap: %s\n", wd_err);
+            rt_write_log(&rt, "failed: %s", wd_err);
+            rt_write_status(&rt, "error", wd_err);
+            rc = 2;
+            goto cleanup_rt;
+        }
+        rc = run_windivert_capture(&wd_api, iface, ports_spec, filter, out_path, stop_file,
+                                   hotkey_file, fg_flag_file, esc_flag_file, &rt, max_packets,
+                                   duration_ms, quiet);
         goto cleanup_rt;
     }
 
@@ -3302,6 +3741,7 @@ int main(void) {
                            loopback_mode, proxy_proc, proxy_pid);
 
 cleanup_rt:
+    unload_windivert(&wd_api);
     free(rt.status_w);
     free(rt.log_w);
 cleanup:

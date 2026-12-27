@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { embeddedLive, embeddedStronghold, embeddedUpstream, embeddedModules, resolveLiveLocation } from '../src/tactics/embedded.js';
@@ -100,4 +100,36 @@ test('development StrongholdAssistant resolves the vendored self-contained publi
   const partial = join(base, 'partial');
   touch(partial, 'StrongholdAssistant.exe');
   assert.equal(embeddedStronghold({ resourcesPath: join(partial, 'resources'), appRoot: partial }), null);
+});
+
+test('vendored Arknights Live fork has upstream online auto-update removed', () => {
+  const fork = new URL('../upstreams/arknights-live/', import.meta.url);
+  const read = rel => readFileSync(new URL(rel, fork), 'utf8');
+  for (const removed of ['src/main/updater.ts', 'ui/shared/updater-ui.ts', 'ui/studio/components/UpdateBar.tsx',
+    'ui/studio/components/UpdateNotesModal.tsx', 'native/ak-updater/ak-updater.c', 'scripts/build-updater.js',
+    'scripts/publish-update.mjs']) {
+    assert.equal(existsSync(new URL(removed, fork)), false, removed + ' should be removed');
+  }
+  const main = read('src/main/main.ts');
+  for (const token of ['UpdaterService', 'updater:check', 'updater:download', 'updater:apply', 'autoUpdateTimer',
+    'AK_UPDATE_LATEST_URL', 'AK_UPDATE_URL', 'ak-updater.exe']) {
+    assert.equal(main.includes(token), false, 'main.ts still references ' + token);
+  }
+  assert.ok(main.includes('WSYX_EXPORT_MODULE'), 'WSYX export hook must be kept');
+  assert.equal(read('src/main/preload.ts').includes('updater:'), false);
+  for (const file of ['ui/studio/StudioApp.tsx', 'ui/studio/career/Career.tsx', 'ui/studio/career/Companion.tsx',
+    'ui/studio/types.ts', 'ui/studio/studio.css']) {
+    const text = read(file);
+    for (const token of ['updater', 'Updater', 'UpdateBar', 'UpdateNotesModal', 'st-update-', '检查更新', '立即更新',
+      '重启并更新', '增量更新', '更新公告', '软件更新']) {
+      assert.equal(text.includes(token), false, `${file} still references ${token}`);
+    }
+  }
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(Object.keys(pkg.scripts).some(name => /update|updater/i.test(name)), false);
+  assert.equal(pkg.scripts.test.includes('test-updater') || pkg.scripts.test.includes('test-publish-update'), false);
+  assert.equal(pkg.scripts['build:native'].includes('updater'), false);
+  assert.equal(read('electron-builder.yml').includes('ak-updater'), false);
+  const paths = read('src/main/paths.ts');
+  assert.equal(paths.includes('updaterExe') || paths.includes('updatesDir') || paths.includes('ak-updater'), false);
 });

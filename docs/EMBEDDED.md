@@ -23,6 +23,10 @@ Windows 执行 npm run build:live 构建 Live，然后 python tools/package_wind
 
 局面导出改动在 `src/main/main.ts` 的 `broadcastLive`：`liveStream.settle()` 后增加可选的 WSYX 只读局面导出钩子。只有同时设置 `WSYX_EXPORT=1` 和 `WSYX_EXPORT_MODULE=<WSYX exporter.cjs 路径>` 时才加载并调用 `publish(engine)`；普通启动 Live 时不产生任何影响。`WSYX_EXPORT_MODULE` 指向 WSYX 自己的 `src/tactics/exporter.cjs`，复用 `snapshot.cjs` 的事前过滤逻辑，只写当前用户目录下的 `.wsyx/current.json`，不写原始网络帧或账号凭据。
 
+行为改动一：在 `src/main/main.ts` 的 `broadcastLive` 中，`liveStream.settle()` 后增加可选的 WSYX 只读局面导出钩子。只有同时设置 `WSYX_EXPORT=1` 和 `WSYX_EXPORT_MODULE=<WSYX exporter.cjs 路径>` 时才加载并调用 `publish(engine)`；普通启动 Live 时不产生任何影响。`WSYX_EXPORT_MODULE` 指向 WSYX 自己的 `src/tactics/exporter.cjs`，复用 `snapshot.cjs` 的事前过滤逻辑，只写当前用户目录下的 `.wsyx/current.json`，不写原始网络帧或账号凭据。
+
+行为改动二：移除上游的在线自动更新与手动更新功能。内置 sidecar 由 WSYX 的构建/发布流程更新，不能在内部拉取上游新版本覆盖自己。该改动包括：主进程不再导入或实例化 `UpdaterService`，不再读取 `AK_UPDATE_URL`/`AK_UPDATE_LATEST_URL`，移除启动后 4 秒的静默检查、下载/暂存/重启替换、更新相关 IPC 与退出清理；preload、Studio 类型、设置里的「软件更新」行、顶栏更新条、更新公告弹窗及对应状态处理全部删除；源码删除 `src/main/updater.ts`、`ui/shared/updater-ui.ts`、`ui/studio/components/UpdateBar.tsx`、`UpdateNotesModal.tsx`；`native/ak-updater/`、`scripts/build-updater.js`、`publish-update.mjs`、相关测试及 `package.json` 的 `build:updater`/`publish:update*` 脚本移除；`build:native` 只编译 `ak-cap.exe` 与 `ak-win.exe`，`electron-builder.yml` 不再打包 `ak-updater.exe`，`paths.ts` 删除 `updaterExe`/`updatesDir` 字段。`tools/build-live.mjs` 在构建和打包后验证产物不含 updater 文件、更新服务符号、更新接口或更新源 URL，且仍保留 WSYX 导出钩子；`tools/package_windows.py` 同样拒绝包含已移除更新组件的产物。
+
 另外为内置打包调整了 `electron-builder.yml` 与新增的 `packaging/resources-package.json`：上游原先不把离线首领评测脚本及其依赖的引擎/数据放进安装资源，也不允许发行版直接加载 `resources/dist/engine` 的 CommonJS；fork 把它们作为 extraResources 一并打包，并用一个最小的 `resources/package.json` 固定 CommonJS 作用域，避免 WSYX 被解压到其他 `"type":"module"` 工程目录下时加载失败。这不改变上游运行时逻辑，只补齐内置 sidecar 所需的文件和模块作用域。
 
 以后要修改上游功能（推演、模拟器、采集、界面等），直接改这个 fork 里的源码并重新运行构建即可；不要改 `release/` 或 `dist/` 生成物。
@@ -41,7 +45,7 @@ npm run build:live   # 构建内置 Live fork 并打包为 sidecar 目录
 1. 检查 fork 包名与版本为 `arknights-live@0.3.1`；
 2. 若 fork 下无 `node_modules` 则运行 `npm ci --no-audit --no-fund`（`-- --reinstall` 可强制重装）；
 3. `npm run build`：TypeScript 主进程/引擎/工具 + Vite UI → `dist/`，并确认编译后的 `dist/main/main.js` 含 WSYX 导出钩子；
-4. `npm run build:native`：用 MSVC 从 `native/` C 源码编译 `bin/ak-cap.exe`、`ak-win.exe`、`ak-updater.exe`（`-- --skip-native` 可跳过并复用已有产物）；
+4. `npm run build:native`：用 MSVC 从 `native/` C 源码编译 `bin/ak-cap.exe`、`ak-win.exe`（`-- --skip-native` 可跳过并复用已有产物；不再编译已移除的 `ak-updater.exe`）；
 5. `node scripts/pack.js --dir`：用上游 electron-builder 配置产出 `release/win-unpacked/`，复用 WSYX 的 `node_modules/electron/dist` 运行时；保留上游自带的用户发行裁剪、资源清单等逻辑；
 6. 验证 `release/win-unpacked/arknights-live.exe`、`resources/app/dist/engine/engine.js`、数据、模拟器、首领评测脚本与 `resources/dist/engine`、`resources/package.json`、原生工具和 LICENSE 齐全。
 
@@ -128,6 +132,7 @@ Remove-Item Env:WSYX_TEST_LIVE
 
 - `tools/package_windows.py` 在打包时必须找到 `out/embed-publish`，把全部文件放入 `resources/upstreams/stronghold-assistant/`，写入 `WSYX-FORK-NOTICE.txt`，并校验启动器、宿主、CLI、界面、VC++ 运行库、许可与源码说明存在。缺少时会失败并提示先运行 `npm run build:stronghold`。
 - 自动化：`tests/embedded.test.js` 新增打包态/开发态解析、缺文件不可用、元数据解析用例。
+- 移除自动更新回归：`tests/embedded.test.js` 额外断言 fork 源文件/脚本/配置中不再含更新服务、更新界面或 updater 原生构建，且 WSYX 导出钩子仍在；`npm run build:live -- --skip-native` 的产物扫描确认 `release/win-unpacked` 中没有 `ak-updater.exe`、`dist/main/updater.js`、更新服务符号、更新 IPC 或更新源域名。
 - 本机验证：从 vendored fork 用全新 .NET 8.0.428 SDK 构建成功；最终 ZIP 解压后 `embeddedModules({resourcesPath})` 返回两个模块均为 `canLaunch:true`，SA 为 `mode:"bundled"`；启动解压包内的 `resources/upstreams/stronghold-assistant/StrongholdAssistant.exe`，宿主进程响应正常，窗口标题为「高效雅雅·卫戍协议助手」，WebView2 界面加载成功（日志显示导航完成并返回干员/装备等各目录数量）。
 - 注意：测试机器上该程序检测到 `RunAsAdmin` 设置后以提升权限运行，普通权限命令行无法结束它；本次测试进程已通过 WMI 终止。真实游戏识别/覆盖/自动操作未在本次冒烟中验证，UI 黑屏截图只是权限隔离的截图表现，日志证明 WebView2 已加载。
 - 许可：StrongholdAssistant 为 GPL-3.0-only。对外分发自包含二进制须履行 GPL 源码与许可义务；其数据/模型/素材按上游 NOTICE/ASSETS 说明使用，不擅自添加 AlphaArk 原始权重。ArkDPS 仍未处理或内置。

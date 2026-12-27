@@ -2,7 +2,7 @@
 // Build the vendored Arknights Live fork and package it as the trusted WSYX sidecar.
 // Usage: npm run build:live [-- --reinstall] [-- --skip-native] [-- --skip-pack]
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,6 +61,13 @@ npm(['run', 'build'], { env: cleanEnv });
 
 const compiledMain = readFileSync(join(fork, 'dist', 'main', 'main.js'), 'utf8');
 if (!compiledMain.includes('WSYX_EXPORT_MODULE')) fail('编译后的主进程缺少 WSYX 只读导出钩子');
+const updaterTokens = ['UpdaterService', 'updater:check', 'updater:download', 'updater:apply', 'autoUpdateTimer',
+  'AK_UPDATE_LATEST_URL', 'update.954642.xyz', 'arknights-live-1312864400', 'ak-updater.exe', '检查更新', '立即更新', '重启并更新', '增量更新'];
+function assertNoUpdater(label, text) {
+  const hit = updaterTokens.find(token => text.includes(token));
+  if (hit) fail(`${label} 仍包含上游自动更新残留：${hit}`);
+}
+assertNoUpdater('编译后的主进程', compiledMain);
 
 function msvcEnvironment(base) {
   if (spawnSync('where', ['cl.exe'], { env: base, encoding: 'utf8', windowsHide: true }).status === 0) return base;
@@ -121,6 +128,9 @@ const required = [
   join('resources', 'vendor', 'stronghold-sim', 'server', 'match', 'board.js'),
   join('resources', 'bin', 'ak-cap.exe'),
   join('resources', 'bin', 'ak-win.exe'),
+  join('resources', 'bin', 'WinDivert.dll'),
+  join('resources', 'bin', 'WinDivert64.sys'),
+  join('resources', 'licenses', 'WinDivert-LICENSE.txt'),
   join('resources', 'LICENSE'),
 ];
 for (const rel of required) {
@@ -128,5 +138,19 @@ for (const rel of required) {
 }
 const sidecar = readFileSync(join(output, 'resources', 'app', 'dist', 'main', 'main.js'), 'utf8');
 if (!sidecar.includes('WSYX_EXPORT_MODULE')) fail('内置 Live sidecar 缺少 WSYX 导出钩子');
+assertNoUpdater('内置 Live 主进程', sidecar);
+for (const rel of [join('resources', 'bin', 'ak-updater.exe'), join('resources', 'app', 'dist', 'main', 'updater.js')]) {
+  if (existsSync(join(output, rel))) fail('内置 Live 不应包含上游更新组件：' + rel);
+}
+function scan(dir) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) scan(path);
+    else if (/\.(?:js|html|css)$/i.test(entry.name)) assertNoUpdater(path.slice(output.length + 1), readFileSync(path, 'utf8'));
+  }
+}
+scan(join(output, 'resources', 'app', 'dist'));
+scan(join(output, 'resources', 'app', 'renderer'));
 console.log('\n[build:live] 完成：' + output);
-console.log('[build:live] 版本 ' + upstreamPackage.version + '，已包含编译后的主进程、引擎、模拟器、UI 与原生辅助工具');
+console.log('[build:live] 版本 ' + upstreamPackage.version + '，已包含编译后的主进程、引擎、模拟器、UI 与原生辅助工具；上游自动更新代码与组件已移除');

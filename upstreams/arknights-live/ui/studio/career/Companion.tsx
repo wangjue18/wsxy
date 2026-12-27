@@ -2,10 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { LiveStatus, OverlayPreferences, OverlayRuntimeStatus } from '@shared/types';
 import type { SimPreferences } from '../../../src/main/sim-service';
-import type { UpdateState } from '../../../src/main/updater';
 import type { VideoPreferences, VideoPresetId } from '../../../src/live/video-prefs';
 import type { AppInfo, CaptureBackend, LiveWindowsResult, NicItem } from '../types';
-import { resolveUpdateNotesMarkdown } from '../components/UpdateNotesModal';
 
 import type { StudioPrefs } from '../../../src/main/studio-prefs';
 export interface CompanionProps {
@@ -45,18 +43,6 @@ export interface CompanionProps {
   onVideoPrefsPatch: (patch: Partial<VideoPreferences>) => void;
   simPrefs: SimPreferences | null;
   onSimPrefsPatch: (patch: Partial<SimPreferences>) => void;
-  updateState: UpdateState | null;
-  updateApplyError: string;
-  dismissedUpdateKey: string;
-  showUpdateErrorBar: boolean;
-  onUpdateCheck: () => void;
-  onUpdateDownload: () => void;
-  onUpdateCancel: () => void;
-  onUpdateApply: () => void;
-  onUpdateOpenUrl: (url: string) => void;
-  onOpenUpdateNotes?: () => void;
-  onDismissUpdate: (key: string) => void;
-  onDismissUpdateError: () => void;
   devMode: boolean;
   onToggleDevMode: (on: boolean) => void;
 }
@@ -103,28 +89,32 @@ function formatNicLabel(nic: NicItem): string {
 function captureState({ liveWinData, captureBackend, interfaces }: CompanionProps) {
   const npcapReady = liveWinData?.npcapReady ?? true;
   const etwReady = liveWinData?.etwReady ?? false;
+  const windivertReady = liveWinData?.windivertReady ?? false;
   const etwMissing = liveWinData != null && !etwReady;
   const npcapMissing = liveWinData != null && liveWinData.npcapReady === false;
   const etwListActive = interfaces.length > 0 && interfaces.every((n) => n.backend === 'etw');
   const usingNativeEtw =
     captureBackend === 'etw' || (captureBackend === 'auto' && ((npcapMissing && etwReady) || etwListActive));
-  return { npcapReady, etwReady, etwMissing, npcapMissing, usingNativeEtw };
+  return { npcapReady, etwReady, etwMissing, npcapMissing, usingNativeEtw, windivertReady };
 }
 
 function CaptureRow({ title, ...props }: CompanionProps & { title: string }) {
   const { captureBackend, onSelectCaptureBackend, interfaces, selectedIfName, onSelectIfName, listening } = props;
-  const { npcapReady, etwMissing, usingNativeEtw } = captureState(props);
+  const { npcapReady, etwMissing, usingNativeEtw, windivertReady } = captureState(props);
   return (
-    <Row title={title} hint="自动模式优先使用 Npcap，其次使用原生免驱动">
+    <Row title={title} hint="默认使用 WinDivert 被动抓包；也可切到自动（Npcap 优先）或原生免驱动">
       <select
         class="st-select"
         style={{ width: '112px', flex: '0 0 auto' }}
         value={captureBackend}
         disabled={listening}
         onChange={(e) => onSelectCaptureBackend((e.target as HTMLSelectElement).value as CaptureBackend)}
-        title="抓包方式：自动（有 Npcap 优先用 Npcap，无 Npcap 自动走 Windows 原生免驱动）"
+        title="抓包方式：默认 WinDivert 被动抓包；自动模式优先 Npcap，其次 Windows 原生免驱动"
       >
-        <option value="auto">自动抓包</option>
+        <option value="windivert" disabled={!windivertReady}>
+          {windivertReady ? 'WinDivert（默认）' : 'WinDivert（未就绪）'}
+        </option>
+        <option value="auto">自动（Npcap / 免驱回退）</option>
         <option value="npcap">{npcapReady ? 'Npcap 驱动' : 'Npcap (未装)'}</option>
         <option value="etw" disabled={etwMissing}>
           {etwMissing ? '免驱 (不可用)' : '免驱原生'}
@@ -175,13 +165,14 @@ export function Companion(props: CompanionProps) {
   } = props;
 
   const windows = liveWinData?.windows ?? [];
-  const { npcapReady, etwReady, etwMissing, npcapMissing } = captureState(props);
+  const { npcapReady, etwReady, etwMissing, npcapMissing, windivertReady } = captureState(props);
   const capturerReady = liveWinData?.capturerReady ?? true;
   const captureBlocked =
     liveWinData != null &&
     (!liveWinData.canCapture ||
       (captureBackend === 'npcap' && (!npcapReady || !capturerReady)) ||
-      (captureBackend === 'etw' && !etwReady));
+      (captureBackend === 'etw' && !etwReady) ||
+      (captureBackend === 'windivert' && !windivertReady));
   const assetsIncomplete = Boolean(appInfo?.assetsHealth && !appInfo.assetsHealth.ok);
   const overlayRunning = Boolean(overlayStatus && overlayStatus.mode !== 'idle');
   const overlayAttached = Boolean(overlayStatus?.attached);
@@ -269,7 +260,7 @@ export function Companion(props: CompanionProps) {
           </div>
         )}
 
-        {capturerReady && npcapMissing && etwReady && captureBackend !== 'npcap' && (
+        {capturerReady && npcapMissing && etwReady && captureBackend !== 'npcap' && captureBackend !== 'windivert' && (
           <div class="st-npcap is-info">
             <div>未安装 Npcap，已自动启用 Windows 原生免驱动抓包，可直接开始使用。</div>
             <div class="st-row-wrap">
@@ -280,7 +271,7 @@ export function Companion(props: CompanionProps) {
           </div>
         )}
 
-        {capturerReady && npcapMissing && (!etwReady || captureBackend === 'npcap') && (
+        {capturerReady && npcapMissing && captureBackend !== 'windivert' && (!etwReady || captureBackend === 'npcap') && (
           <div class="st-npcap">
             <div>
               {etwReady
@@ -618,17 +609,6 @@ export function Settings({ children, ...props }: CompanionProps & { children?: C
             {appInfo?.spCommit && ' · 模拟器 ' + appInfo.spCommit.slice(0, 7)}
           </span>
         </div>
-        <UpdateSettingsRow
-          state={props.updateState}
-          applyError={props.updateApplyError}
-          currentVersion={appInfo?.version}
-          onCheck={props.onUpdateCheck}
-          onDownload={props.onUpdateDownload}
-          onCancel={props.onUpdateCancel}
-          onApply={props.onUpdateApply}
-          onOpenUrl={props.onUpdateOpenUrl}
-          onOpenNotes={props.onOpenUpdateNotes}
-        />
         <Row title="生涯统计" hint="重新扫描本地记录并重算摘要，保留原始文件">
           <button class="btn-ghost" data-rebuild onClick={props.rebuild}>
             重建统计
@@ -653,115 +633,5 @@ export function Settings({ children, ...props }: CompanionProps & { children?: C
         {children}
       </section>
     </div>
-  );
-}
-
-function formatUpdateBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 1 : 2)} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${Math.round(bytes)} B`;
-}
-
-function UpdateSettingsRow({
-  state,
-  applyError,
-  currentVersion,
-  onCheck,
-  onDownload,
-  onCancel,
-  onApply,
-  onOpenUrl,
-  onOpenNotes,
-}: {
-  state: UpdateState | null;
-  applyError: string;
-  currentVersion?: string;
-  onCheck: () => void;
-  onDownload: () => void;
-  onCancel: () => void;
-  onApply: () => void;
-  onOpenUrl: (url: string) => void;
-  onOpenNotes?: () => void;
-}) {
-  const status = state?.status ?? 'idle';
-  const hasNotes = Boolean(onOpenNotes && resolveUpdateNotesMarkdown(state));
-  const ver = state?.latestVersion ? `v${state.latestVersion}` : '新版本';
-  const cur = currentVersion ? `v${currentVersion}` : state?.currentVersion ? `v${state.currentVersion}` : '当前版本';
-  const sizeHint = state && state.bytesTotal > 0 ? formatUpdateBytes(state.bytesTotal) : '';
-  const checkedClock = state?.checkedAt
-    ? new Date(state.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : '';
-
-  let hint = `${cur} · 支持腾讯云 COS + Cloudflare R2 在线增量更新`;
-  if (status === 'checking') {
-    hint = '正在检查新版本…';
-  } else if (status === 'up-to-date') {
-    hint = `已是最新版本（${cur}）${checkedClock ? ` · ${checkedClock} 已检查` : ''}`;
-  } else if (status === 'available') {
-    const firstNote = state?.releaseNotes?.[0] ? ` · ${state.releaseNotes[0]}` : '';
-    hint = `发现新版本 ${ver}${sizeHint ? `（增量 ${sizeHint}）` : ''}${firstNote}`;
-  } else if (status === 'downloading') {
-    const done = state && state.bytesTotal > 0 ? ` · ${formatUpdateBytes(state.bytesDone)} / ${sizeHint}` : '';
-    const src = state?.activeSourceLabel ? ` · ${state.activeSourceLabel}` : '';
-    hint = `正在下载 ${ver}（${state?.percent ?? 0}%${done}${src}）`;
-  } else if (status === 'ready') {
-    hint = applyError || state?.deferredReason || `${ver} 已下载就绪，重启后自动完成增量替换`;
-  } else if (status === 'full-required') {
-    hint = applyError || `${ver}：${state?.fullRequiredReason || '需要下载新版完整便携包'}`;
-  } else if (status === 'applying') {
-    hint = '正在启动更新程序并退出…';
-  } else if (status === 'error') {
-    hint = state?.error ? `检查/下载失败：${state.error}` : '检查更新失败，请稍后重试';
-  }
-
-  return (
-    <Row title="软件更新" hint={hint}>
-      {status === 'available' && (
-        <button type="button" class="btn-accent" data-update-download onClick={onDownload}>
-          立即更新
-        </button>
-      )}
-      {status === 'downloading' && (
-        <button type="button" class="btn-ghost" data-update-cancel onClick={onCancel}>
-          取消下载
-        </button>
-      )}
-      {status === 'ready' && (
-        <button type="button" class="btn-accent" data-update-apply onClick={onApply}>
-          重启并更新
-        </button>
-      )}
-      {status === 'full-required' && (
-        <>
-          {state?.portableZip?.url && (
-            <button type="button" class="btn-accent" onClick={() => onOpenUrl(state.portableZip!.url)}>
-              国内高速下载 ↗
-            </button>
-          )}
-          {state?.portableZip?.fallbackUrl && (
-            <button type="button" class="btn-ghost" onClick={() => onOpenUrl(state.portableZip!.fallbackUrl!)}>
-              GitHub ↗
-            </button>
-          )}
-        </>
-      )}
-      {hasNotes && status !== 'downloading' && status !== 'applying' && (
-        <button type="button" class="btn-ghost" data-update-notes onClick={onOpenNotes}>
-          更新公告
-        </button>
-      )}
-      {status !== 'downloading' && status !== 'applying' && (
-        <button
-          type="button"
-          class="btn-ghost"
-          data-update-check
-          disabled={status === 'checking'}
-          onClick={onCheck}
-        >
-          {status === 'checking' ? '检查中…' : '检查更新'}
-        </button>
-      )}
-    </Row>
   );
 }
