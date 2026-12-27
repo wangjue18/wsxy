@@ -12,6 +12,9 @@ import { WsyxWaveIntel } from './WsyxWaveIntel';
 import { WsyxEquipmentTracker } from './WsyxEquipmentTracker';
 
 interface WidgetProps {
+  showTactics?:boolean;
+  showEquipment?:boolean;
+  showShop?:boolean;
   state: ViewState;
   tactics: WsyxTacticsState | null;
   assetsBase: string;
@@ -489,7 +492,8 @@ function HeaderControls({ onRerun, onOpenDetail }: { onRerun: () => void; onOpen
   );
 }
 
-export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun, onOpenDetail }: WidgetProps) {
+export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun, onOpenDetail,
+  showTactics=true,showEquipment=true,showShop=true }: WidgetProps) {
   const [tactics,apply]=useReference(state,remote);
   const ready = usableResult(state, tactics);
   const info = ready ? null : waitingInfo(state, tactics);
@@ -497,24 +501,25 @@ export function WsyxTacticsWidget({ state, tactics: remote, assetsBase, onRerun,
   const round = ready ? tactics.round : tactics?.round;
   const profile = ready ? tactics.profile : tactics?.profile;
   const mateSeat = viewingTeammateSeat(state);
+  if(!showTactics&&!showEquipment&&!showShop)return null;
   return (
     <div class={`ov-card ov-card-pad ov-pred-card wsyx-card ${accent}`}>
       <div class="ov-row wsyx-head">
         <div class="wsyx-title-group">
-          <span class="ov-title">{mateSeat == null ? '战术摆位' : '队友战斗模拟'}</span>
+          <span class="ov-title">{!showTactics?'战局备战':mateSeat == null ? '战术摆位' : '队友战斗模拟'}</span>
           {round != null && <span class="ov-muted wsyx-round">R{round}{mateSeat != null ? ` · 队友 ${mateSeat}P` : ''}</span>}
         </div>
-        <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />
+        {showTactics && <HeaderControls onRerun={onRerun} onOpenDetail={onOpenDetail} />}
       </div>
-      {tactics?.intel && tactics.round === state.round && state.phase === 'prep'
+      {showEquipment && tactics?.intel && tactics.round === state.round && state.phase === 'prep'
         && <WsyxEquipmentTracker intel={tactics.intel} />}
-      {ready
+      {showTactics && (ready
         ? <>
           {tactics.status === 'running' && <StatusBody info={waitingInfo(state,tactics)} />}
           <PlanView appliedPlan={tactics.appliedPlan} onApply={viewingTeammateSeat(state) == null ? apply : undefined} result={tactics.result} round={round} profile={profile} assetsBase={assetsBase} viewingMateSeat={mateSeat} onRerun={onRerun} />
-          <WsyxWaveIntel state={state} tactics={tactics} />
         </>
-        : <StatusBody info={info!} />}
+        : <StatusBody info={info!} />)}
+      {showShop && <WsyxWaveIntel state={state} tactics={tactics} />}
     </div>
   );
 }

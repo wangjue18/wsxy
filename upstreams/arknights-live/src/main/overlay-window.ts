@@ -196,6 +196,8 @@ export class OverlayController {
     this.prefs = saveOverlayPreferences(this.opts.preferencesFile, {
       ...this.prefs,
       disabledWidgets: {},
+      panelCollapsed: false,
+      panelSections: {...DEFAULT_OVERLAY_PREFERENCES.panelSections},
       positionOverrides: {},
       scaleOverrides: {},
       boardQuad: DEFAULT_OVERLAY_PREFERENCES.boardQuad,

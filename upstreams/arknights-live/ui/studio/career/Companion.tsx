@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { LiveStatus, OverlayPreferences, OverlayRuntimeStatus } from '@shared/types';
+import {PANEL_SECTIONS} from '../../../src/shared/overlay-panel';
 import type { SimPreferences } from '../../../src/main/sim-service';
 import type { VideoPreferences, VideoPresetId } from '../../../src/live/video-prefs';
 import type { AppInfo, CaptureBackend, LiveWindowsResult, NicItem } from '../types';
@@ -415,7 +416,27 @@ export function Settings({ children, ...props }: CompanionProps & { children?: C
             </button>
           )}
         </div>
-        <Row title="窗口化外侧栏" hint="游戏窗口旁显示对局信息，全屏时使用顶栏">
+        <Row title="收起左上悬浮窗" hint="收起后只显示标题条，也可在悬浮窗内点击展开">
+          <Toggle label="收起左上悬浮窗" checked={overlayPrefs?.panelCollapsed??false}
+            change={panelCollapsed=>onOverlayPrefsPatch({panelCollapsed})} />
+        </Row>
+        <div class="settings-panel-sections" role="group" aria-label="悬浮窗功能开关">
+          <p class="setting-desc">选择左上悬浮窗显示的内容，修改后立即生效并保存在本机。</p>
+          {PANEL_SECTIONS.map(({key,title,hint})=>{
+            const legacy=key==='tactics'?'sim':key==='enemy'?'enemy':null;
+            return <Row key={key} title={title} hint={hint}>
+              <Toggle label={`悬浮窗${title}`} checked={overlayPrefs?.panelSections?.[key]!==false&&(!legacy||!overlayPrefs?.disabledWidgets?.[legacy])}
+                change={on=>onOverlayPrefsPatch({panelSections:{[key]:on},
+                  ...(on&&legacy?{disabledWidgets:{...overlayPrefs?.disabledWidgets,[legacy]:false}}:{})})} />
+            </Row>;
+          })}
+          {([['ban_pool','禁用干员'],['boss_predict','首领预测'],['boss_damage','首领伤害统计']] as const).map(([id,title])=>
+            <Row key={id} title={title} hint="控制该悬浮组件的显示">
+              <Toggle label={`悬浮窗${title}`} checked={!overlayPrefs?.disabledWidgets?.[id]}
+                change={on=>onOverlayPrefsPatch({disabledWidgets:{...overlayPrefs?.disabledWidgets,[id]:!on}})} />
+            </Row>)}
+        </div>
+        <Row title="窗口化外侧栏" hint="游戏窗口旁显示对局信息，左上悬浮窗始终可展开">
           <Toggle
             label="窗口化外侧栏"
             checked={overlayPrefs?.railEnabled ?? true}

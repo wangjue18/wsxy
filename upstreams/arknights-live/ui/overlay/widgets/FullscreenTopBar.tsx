@@ -3,8 +3,12 @@ import type { BanBondView, LiveStatus, OverlayRuntimeStatus, ViewState } from '@
 import { resolveCompanionStatus, resolveFullscreenTopBarMode } from '@shared/phase-layout';
 import { AssistBalanceWidget, RoundStacksWidget } from '@shared/LiveRailWidgets';
 import { BanSinglePopover, InlineBanChipsWidget, hasPagerShop3Access } from '@shared/BanPoolWidgets';
+import type {PanelSections} from '../../../src/shared/overlay-panel';
 
 interface Props {
+  embedded?:boolean;
+  sections?:PanelSections;
+  showBan?:boolean;
   open: boolean;
   dimmed?: boolean;
   listening: boolean;
@@ -35,6 +39,7 @@ interface Props {
  *   进入 4 角校准时收起底色行退为单行条（高约 31px），绝不遮挡盟约圆、棋盘右上角点与拖拽区。
  */
 export function FullscreenTopBar({
+  embedded=false,sections={},showBan=true,
   open,
   dimmed = false,
   listening,
@@ -68,7 +73,7 @@ export function FullscreenTopBar({
   const badge = resolveCompanionStatus(state, listening, livePhase);
   const dotCls = badge.dot === 'idle' ? '' : badge.dot;
   const simRunning = tacticsRunning;
-  const showInGameBan = Boolean(!isPrematch && state?.banPool?.bonds?.length);
+  const showInGameBan = Boolean(showBan && !isPrematch && state?.banPool?.bonds?.length);
   const mode = resolveFullscreenTopBarMode({
     drawerOpen: open,
     unlocked: status.unlocked,
@@ -142,7 +147,7 @@ export function FullscreenTopBar({
 
   return (
     <div
-      class="ov-top-bar-root"
+      class={`ov-top-bar-root${embedded?' is-embedded':''}`}
       onMouseLeave={() => setHoveredBond(null)}
     >
       {activePopoverBond && (
@@ -158,7 +163,7 @@ export function FullscreenTopBar({
         <div
           class={`ov-top-edit-bar ${mode === 'calib_bar' ? 'is-calibrating' : 'is-edit'} ${dimmed ? 'is-dimmed' : ''}`}
           data-interactive-surface="1"
-          data-top-drawer-zone="1"
+          data-top-drawer-zone={embedded?undefined:'1'}
         >
           <div class="ov-top-edit-row">
             <span class="ov-top-edit-tag">
@@ -272,7 +277,7 @@ export function FullscreenTopBar({
           class={`ov-top-tab ${status.widgetsHidden ? 'is-muted' : ''}`}
           data-direct-click="1"
           data-interactive-surface="1"
-          data-top-drawer-zone="1"
+          data-top-drawer-zone={embedded?undefined:'1'}
           onClick={onToggleOpen}
           title="移入或按 F10 展开全屏控制与战况栏"
         >
@@ -305,7 +310,7 @@ export function FullscreenTopBar({
             </button>
           </div>
 
-          <div class="ov-top-actions">
+          {sections.tools!==false && <div class="ov-top-actions">
             <button
               type="button"
               class="ov-top-btn"
@@ -314,15 +319,15 @@ export function FullscreenTopBar({
             >
               ✎ 界面编辑
             </button>
-            <button
+            {sections.tactics!==false && <button
               type="button"
               class={`ov-top-btn ${simRunning ? 'busy' : ''}`}
               onClick={onRerunSim}
               title="让 战术 作战工作台重新推演当前局面（沿用其档位与锁定）"
             >
               {simRunning ? '↻ 战术 推演中' : '↻ 战术 重算'}
-            </button>
-          </div>
+            </button>}
+          </div>}
 
           <div class="ov-top-drawer-body">
             {showInGameBan && (
@@ -338,11 +343,11 @@ export function FullscreenTopBar({
                 disableTooltips={true}
               />
             )}
-            <RoundStacksWidget state={state} assetsBase={assetsBase} />
-            <AssistBalanceWidget state={state} />
+            {sections.stacks!==false && <RoundStacksWidget state={state} assetsBase={assetsBase} />}
+            {sections.assistance!==false && <AssistBalanceWidget state={state} />}
           </div>
 
-          <div class="ov-top-hotkey-hint">F10 展开/收起 · F9 编辑 · Esc 关闭</div>
+          {!embedded && <div class="ov-top-hotkey-hint">F10 展开/收起 · F9 编辑 · Esc 关闭</div>}
         </div>
       )}
     </div>

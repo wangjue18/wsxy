@@ -8,6 +8,31 @@ body,
   user-select: none;
 }
 
+/* A single left dock owns tactics, enemy intel and the former top-right tools. */
+.ov-unified-widget {z-index:20;}
+.unified-live-panel {
+  width:100%; box-sizing:border-box; color:#e2e8f0;
+  background:rgba(11,16,24,var(--ov-panel-alpha,.94));
+  border:1px solid rgba(56,189,248,.4); border-radius:9px;
+  box-shadow:0 8px 24px rgba(0,0,0,.25);
+}
+.unified-live-head {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;font-size:12px;}
+.unified-live-head strong {white-space:nowrap;}
+.unified-live-body {max-height:calc(var(--live-panel-max-height,80vh) - 45px);overflow:auto;overscroll-behavior:contain;padding:0 6px 6px;}
+.unified-live-body[hidden], .unified-live-body [hidden] {display:none!important;}
+.unified-live-panel .ov-card {box-sizing:border-box;max-width:100%;}
+.unified-live-panel .ov-top-bar-root.is-embedded {position:relative;inset:auto;width:100%;z-index:auto;pointer-events:auto;}
+.unified-live-panel .is-embedded .ov-top-drawer,
+.unified-live-panel .is-embedded .ov-top-edit-bar {
+  position:static;inset:auto;width:100%;max-height:none;box-sizing:border-box;
+  transform:none;box-shadow:none;border-radius:6px;
+}
+.unified-live-panel .is-embedded .ov-top-drawer-head {display:none;}
+.unified-live-panel .is-embedded .ov-top-drawer-body {max-height:none;overflow:visible;}
+.unified-live-panel .is-embedded .ov-top-drawer-body:empty {display:none;}
+.unified-live-panel .is-embedded .bp-popover {inset:0 0 auto auto;transform:none;max-width:100%;}
+.unified-live-panel .ov-pred-card {width:100%;}
+
 /* Electron/Chromium 下严禁混用标准 scrollbar-width（会覆盖 ::-webkit-scrollbar 退回 Windows 原生丑滚动条） */
 *::-webkit-scrollbar {
   width: 4px;

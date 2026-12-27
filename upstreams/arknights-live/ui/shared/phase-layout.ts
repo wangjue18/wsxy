@@ -11,6 +11,7 @@ import type {
   WidgetTheme,
 } from './types';
 import { DEFAULT_BOARD_QUAD } from './board-projection.ts';
+import {normalizePanelSections,DEFAULT_PANEL_SECTIONS} from '../../src/shared/overlay-panel.ts';
 
 export const OVERLAY_REF_WIDTH = 1920;
 export const OVERLAY_REF_HEIGHT = 1080;
@@ -20,6 +21,8 @@ export const MIN_WIDGET_SCALE = 0.6;
 export const MAX_WIDGET_SCALE = 1.5;
 
 export const DEFAULT_OVERLAY_PREFERENCES: OverlayPreferences = {
+  panelCollapsed: false,
+  panelSections: {...DEFAULT_PANEL_SECTIONS},
   enabled: true,
   railEnabled: true,
   themeOverride: 'hybrid',
@@ -501,6 +504,8 @@ export function normalizeOverlayPreferences(
 
   return {
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : fallback.enabled,
+    panelCollapsed: typeof obj.panelCollapsed==='boolean'?obj.panelCollapsed:(fallback.panelCollapsed??false),
+    panelSections: normalizePanelSections(obj.panelSections,fallback.panelSections),
     railEnabled: typeof obj.railEnabled === 'boolean' ? obj.railEnabled : fallback.railEnabled,
     themeOverride,
     panelOpacity,

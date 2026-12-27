@@ -13,6 +13,8 @@ import { WsyxWaveIntel } from './WsyxWaveIntel';
 import { enemyData, type HoveredEnemyTarget } from '@shared/enemy-intel';
 
 interface Props {
+  showStacks?:boolean;
+  showAssistance?:boolean;
   spec: WidgetLayoutSpec;
   state: ViewState;
   sim: SimViewState | null;
@@ -32,6 +34,7 @@ function fmtElapsed(sec: number): string {
 }
 
 export function EnemyWidget({
+  showStacks=true,showAssistance=true,
   spec,
   sim,
   tactics,
@@ -254,8 +257,8 @@ export function EnemyWidget({
           )}
         </div>
 
-        <LiveLayers state={state} result={sim?.result} assetsBase={assetsBase} />
-        {assist ? (
+        {showStacks && <LiveLayers state={state} result={sim?.result} assetsBase={assetsBase} />}
+        {showAssistance && assist ? (
           <div style={{ marginTop: '5px' }}>
             <div class="ov-row" style={{ fontSize: '11px', marginBottom: '3px' }}>
               <span class="ov-muted">协防实时</span>

@@ -14,6 +14,7 @@ export type { BanPagerComboView, BanPhoneComboView } from '../../src/engine/engi
 import type { SimViewState } from '../../src/main/sim-service';
 import type { LiveStatus } from '../../src/live/session';
 import type { WsyxTacticsState } from './wsyx-tactics';
+import type {PanelSections} from '../../src/shared/overlay-panel';
 
 export type {
   BanBondView,
@@ -69,6 +70,8 @@ export interface BoardQuad {
 }
 
 export interface OverlayPreferences {
+  panelCollapsed?: boolean;
+  panelSections?: PanelSections;
   enabled: boolean;
   railEnabled: boolean;
   themeOverride: ThemeOverride;

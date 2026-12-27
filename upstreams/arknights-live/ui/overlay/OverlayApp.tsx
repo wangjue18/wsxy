@@ -40,6 +40,7 @@ import { BossDamageBarWidget } from './widgets/BossDamageBarWidget';
 import { BanPoolWidget } from './widgets/BanPoolWidget';
 import { QuickModalLayer, type QuickModalTab } from './widgets/QuickModalLayer';
 import { FullscreenTopBar } from './widgets/FullscreenTopBar';
+import { UnifiedLivePanel } from './widgets/UnifiedLivePanel';
 
 declare global {
   interface Window {
@@ -85,6 +86,12 @@ export function OverlayApp() {
   const [sim, setSim] = useState<SimViewState | null>(null);
   const [wsyxTactics, setWsyxTactics] = useState<WsyxTacticsState | null>(null);
   const [prefs, setPrefs] = useState<OverlayPreferences>(DEFAULT_OVERLAY_PREFERENCES);
+  const panelPrefsRef=useRef(prefs);panelPrefsRef.current=prefs;
+  const setPanelCollapsed=(panelCollapsed:boolean)=>{
+    const next={...panelPrefsRef.current,panelCollapsed};panelPrefsRef.current=next;setPrefs(next);
+    void api?.setPreferences({panelCollapsed});
+    if(panelCollapsed)setHoveredEnemy(null);
+  };
   const [status, setStatus] = useState<OverlayRuntimeStatus>(DEFAULT_STATUS);
   const [routeData, setRouteData] = useState<unknown>(null);
   const [terrainCells, setTerrainCells] = useState<TerrainCellLike[] | null>(null);
@@ -111,10 +118,6 @@ export function OverlayApp() {
   const [banToggleSeq, setBanToggleSeq] = useState(0);
   const [waveToggleSeq, setWaveToggleSeq] = useState(0);
   const [topDrawerOpen, setTopDrawerOpen] = useState(false);
-  const [enemyExpand, setEnemyExpand] = useState<{ expanded: boolean; twoCols: boolean }>({
-    expanded: false,
-    twoCols: false,
-  });
 
   const hoverInteractiveRef = useRef(false);
   const topHoverRef = useRef(false);
@@ -203,6 +206,14 @@ export function OverlayApp() {
       leaveTimerRef.current = null;
     }
   };
+
+  useEffect(()=>{
+    if(prefs.panelCollapsed||prefs.panelSections?.enemy===false)setHoveredEnemy(null);
+    if(prefs.panelCollapsed){
+      hoverInteractiveRef.current=false;
+      void api?.setHoverInteractive?.(false);
+    }
+  },[prefs.panelCollapsed,prefs.panelSections?.enemy]);
 
   const setActiveModal = (next: QuickModalTab | null) => {
     setModalTab(next);
@@ -389,16 +400,7 @@ export function OverlayApp() {
             void api.setDrawerOpen?.(false);
             return;
           }
-          suppressTopHoverRef.current = false;
-          setTopDrawerOpen((prev) => {
-            const next = !prev;
-            topPinnedRef.current = next;
-            if (!next) {
-              suppressTopHoverRef.current = topHoverRef.current;
-              syncDirectHover(false);
-            }
-            return next;
-          });
+          setPanelCollapsed(!panelPrefsRef.current.panelCollapsed);
         }),
       );
     }
@@ -717,6 +719,7 @@ export function OverlayApp() {
     const isVisible =
       !status.widgetsHidden &&
       !status.calibrating &&
+      !prefs.disabledWidgets?.[id] &&
       (visibleOverride !== undefined ? visibleOverride : spec.visible);
     return [
       'ov-widget',
@@ -730,12 +733,6 @@ export function OverlayApp() {
       .join(' ');
   };
 
-  const enemyAnchor: WidgetAnchor =
-    phase === 'prep' && enemyExpand.expanded
-      ? prefs.positionOverrides?.prep?.enemy
-        ? { ...layout.enemy.anchor, width: enemyExpand.twoCols ? 35 : 22 }
-        : { bottom: 38, right: 11.5, width: enemyExpand.twoCols ? 35 : 22 }
-      : layout.enemy.anchor;
 
   const renderScaledBox = (
     id: WidgetId,
@@ -786,8 +783,71 @@ export function OverlayApp() {
     );
   };
 
-  // 全屏或外侧窄侧栏未显示时，启用方案 B 顶隙隐藏拉片 → 下拉虚拟侧栏
-  const showFullscreenTopBar = !status.railVisible;
+  // One scaled and draggable left dock, including the former top-right tools.
+  const panelWidth=prefs.panelCollapsed&&!status.unlocked?12.5:22.5;
+  const panelAnchor:WidgetAnchor={top:layout.sim.anchor.top??1.4,width:panelWidth,
+    left:Math.max(0,Math.min(layout.sim.anchor.left??.9,
+      100-designWidthPx(panelWidth)*autoScale*layout.sim.scale/viewport.w*100))};
+  const panelControls=(prefs.panelSections?.tools!==false||prefs.panelSections?.stacks!==false||prefs.panelSections?.assistance!==false||(state?.banPool?.bonds?.length&&!prefs.disabledWidgets.ban_pool)||status.unlocked) ? (
+<FullscreenTopBar
+          open={true}
+          embedded
+          sections={prefs.panelSections}
+          showBan={!prefs.disabledWidgets.ban_pool}
+          dimmed={draggingCalibCorner}
+          listening={listening}
+          livePhase={livePhase}
+          state={state}
+          status={status}
+          panelOpacity={prefs.panelOpacity}
+          assetsBase={assetsBase}
+          onPreviewPanelOpacity={(next) => {
+            setPrefs((prev) => ({ ...prev, panelOpacity: next }));
+          }}
+          onCommitPanelOpacity={(next) => {
+            setPrefs((prev) => ({ ...prev, panelOpacity: next }));
+            void api?.setPreferences({ panelOpacity: next });
+          }}
+          onOpacityDragChange={(dragging) => {
+            draggingOpacityRef.current = dragging;
+          }}
+          onToggleOpen={() => {
+            clearTopTimers();
+            suppressTopHoverRef.current = false;
+            setTopDrawerOpen((prev) => {
+              const next = !prev;
+              topPinnedRef.current = next;
+              if (!next) suppressTopHoverRef.current = true;
+              return next;
+            });
+          }}
+          onClose={() => {
+            if(!status.unlocked)setPanelCollapsed(true);
+            clearTopTimers();
+            topPinnedRef.current = false;
+            suppressTopHoverRef.current = true;
+            setTopDrawerOpen(false);
+            hoverInteractiveRef.current = false;
+            void api?.setHoverInteractive?.(false);
+            if (status.unlocked) {
+              void api?.toggleUnlock();
+            }
+          }}
+          onToggleUnlock={() => {
+            void api?.toggleUnlock();
+          }}
+          onSetCalibrating={(on) => {
+            void api?.setCalibrating(on);
+          }}
+          onResetLayout={() => {
+            void api?.resetLayout();
+          }}
+          onRerunSim={() => {
+            void api?.wsyxTacticsRun();
+          }}
+          tacticsRunning={wsyxTactics?.status === 'running' || wsyxTactics?.status === 'loading'}
+        />
+  ) : null;
 
   return (
     <div
@@ -818,29 +878,34 @@ export function OverlayApp() {
         />
       )}
 
+      <div class={`ov-widget ov-unified-widget ov-tactical ${status.widgetsHidden?'ov-hidden':''} ${draggingId==='sim'?'ov-dragging':''} ${resizingId==='sim'?'ov-resizing':''}`}
+        style={{...anchorToPositionStyle(panelAnchor),'--live-panel-max-height':`${Math.max(48,
+          Math.min(viewport.h*.92,viewport.h*(1-(panelAnchor.top??0)/100)-10)/(autoScale*layout.sim.scale))}px`}}
+        onMouseDown={startDragWidget('sim')}>
+        {renderScaledBox('sim',panelAnchor,layout.sim.scale,
+          <UnifiedLivePanel collapsed={prefs.panelCollapsed??false} editing={status.unlocked||status.calibrating}
+            round={state?.round} onCollapsed={setPanelCollapsed} onContentScroll={()=>setHoveredEnemy(null)} controls={panelControls}>
+            {state ? <>
+              {phase==='prep' && <WsyxTacticsWidget state={state} tactics={wsyxTactics} assetsBase={assetsBase}
+                showTactics={prefs.panelSections?.tactics!==false&&layout.sim.visible}
+                showEquipment={prefs.panelSections?.equipment!==false}
+                showShop={prefs.panelSections?.shop!==false}
+                onRerun={bonds=>{void api?.wsyxTacticsRun(bonds?{bonds}:undefined);}}
+                onOpenDetail={()=>setActiveModal('sim')} />}
+              {layout.enemy.visible && prefs.panelSections?.enemy!==false && <div ref={enemyWidgetRef}>
+                <EnemyWidget sim={sim} tactics={wsyxTactics} spec={layout.enemy} state={state}
+                  showStacks={prefs.panelSections?.stacks!==false} showAssistance={prefs.panelSections?.assistance!==false}
+                  assetsBase={assetsBase} unlocked={status.unlocked} hovered={hoveredEnemy}
+                  toggleSignal={waveToggleSeq} onHoverEnemy={setHoveredEnemy} />
+              </div>}
+              {Object.values(prefs.panelSections??{}).length>0 && Object.values(prefs.panelSections??{}).every(v=>v===false) &&
+                <p class="ov-muted">功能已关闭，可在 Live 设置中开启。</p>}
+            </> : <p class="ov-muted">等待对局数据…</p>}
+          </UnifiedLivePanel>)}
+      </div>
+
       {state && (
         <>
-          <div
-            class={wrapClass('sim')}
-            style={anchorToPositionStyle(layout.sim.anchor)}
-            onMouseDown={startDragWidget('sim')}
-          >
-            {renderScaledBox(
-              'sim',
-              layout.sim.anchor,
-              layout.sim.scale,
-              <WsyxTacticsWidget
-                state={state}
-                tactics={wsyxTactics}
-                assetsBase={assetsBase}
-                onRerun={(bonds) => {
-                  void api?.wsyxTacticsRun(bonds ? { bonds } : undefined);
-                }}
-                onOpenDetail={() => setActiveModal('sim')}
-              />,
-            )}
-          </div>
-
           <div
             class={wrapClass('ban_pool')}
             style={anchorToPositionStyle(layout.ban_pool.anchor)}
@@ -861,33 +926,7 @@ export function OverlayApp() {
             )}
           </div>
 
-          <div
-            ref={enemyWidgetRef}
-            class={wrapClass('enemy', undefined, layout.enemy.variant === 'decision' ? 'ov-widget-decision' : undefined)}
-            style={anchorToPositionStyle(enemyAnchor)}
-            onMouseDown={startDragWidget('enemy')}
-          >
-            {renderScaledBox(
-              'enemy',
-              enemyAnchor,
-              layout.enemy.scale,
-              <EnemyWidget
-                sim={sim}
-                tactics={wsyxTactics}
-                spec={layout.enemy}
-                state={state}
-                assetsBase={assetsBase}
-                unlocked={status.unlocked}
-                hovered={hoveredEnemy}
-                toggleSignal={waveToggleSeq}
-                onHoverEnemy={setHoveredEnemy}
-                onExpandedChange={setEnemyExpand}
-              />,
-              layout.enemy.variant === 'decision',
-            )}
-          </div>
-
-          {hoveredEnemy && api?.enemyIntel && layout.enemy.visible && !status.widgetsHidden && !status.calibrating && (
+          {hoveredEnemy && api?.enemyIntel && layout.enemy.visible && prefs.panelSections?.enemy!==false && !prefs.panelCollapsed && !status.widgetsHidden && !status.calibrating && (
             <EnemyDetails
               key={[state.gameVersion, state.modeId, state.round, phase, hoveredEnemy.round, hoveredEnemy.enemyId, state.boss?.maxHp].join('/')}
               target={hoveredEnemy}
@@ -965,62 +1004,6 @@ export function OverlayApp() {
       )}
 
       {/* 全屏模式（或无外侧窄侧栏时）：方案 B 顶隙隐藏拉片 → 下拉虚拟侧栏（解锁/校准态自动切为贴顶单行条） */}
-      {showFullscreenTopBar && (
-        <FullscreenTopBar
-          open={topDrawerOpen}
-          dimmed={draggingCalibCorner}
-          listening={listening}
-          livePhase={livePhase}
-          state={state}
-          status={status}
-          panelOpacity={prefs.panelOpacity}
-          assetsBase={assetsBase}
-          onPreviewPanelOpacity={(next) => {
-            setPrefs((prev) => ({ ...prev, panelOpacity: next }));
-          }}
-          onCommitPanelOpacity={(next) => {
-            setPrefs((prev) => ({ ...prev, panelOpacity: next }));
-            void api?.setPreferences({ panelOpacity: next });
-          }}
-          onOpacityDragChange={(dragging) => {
-            draggingOpacityRef.current = dragging;
-          }}
-          onToggleOpen={() => {
-            clearTopTimers();
-            suppressTopHoverRef.current = false;
-            setTopDrawerOpen((prev) => {
-              const next = !prev;
-              topPinnedRef.current = next;
-              if (!next) suppressTopHoverRef.current = true;
-              return next;
-            });
-          }}
-          onClose={() => {
-            clearTopTimers();
-            topPinnedRef.current = false;
-            suppressTopHoverRef.current = true;
-            setTopDrawerOpen(false);
-            hoverInteractiveRef.current = false;
-            void api?.setHoverInteractive?.(false);
-            if (status.unlocked) {
-              void api?.toggleUnlock();
-            }
-          }}
-          onToggleUnlock={() => {
-            void api?.toggleUnlock();
-          }}
-          onSetCalibrating={(on) => {
-            void api?.setCalibrating(on);
-          }}
-          onResetLayout={() => {
-            void api?.resetLayout();
-          }}
-          onRerunSim={() => {
-            void api?.wsyxTacticsRun();
-          }}
-          tacticsRunning={wsyxTactics?.status === 'running' || wsyxTactics?.status === 'loading'}
-        />
-      )}
     </div>
   );
 }

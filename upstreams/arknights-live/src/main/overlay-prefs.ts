@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {normalizePanelSections,DEFAULT_PANEL_SECTIONS,type PanelSections} from '../shared/overlay-panel';
 
 export interface OverlayPoint2D {
   x: number;
@@ -18,6 +19,8 @@ export type OverlayPhaseKey = 'idle' | 'prematch' | 'decision' | 'prep' | 'comba
 export type OverlayThemeOverride = 'hybrid' | 'tactical' | 'hud';
 
 export interface OverlayPreferences {
+  panelCollapsed?: boolean;
+  panelSections?: PanelSections;
   enabled: boolean;
   railEnabled: boolean;
   themeOverride: OverlayThemeOverride;
@@ -60,6 +63,8 @@ export const MIN_WIDGET_SCALE = 0.6;
 export const MAX_WIDGET_SCALE = 1.5;
 
 export const DEFAULT_OVERLAY_PREFERENCES: OverlayPreferences = {
+  panelCollapsed: false,
+  panelSections: {...DEFAULT_PANEL_SECTIONS},
   enabled: true,
   railEnabled: true,
   themeOverride: 'hybrid',
@@ -161,6 +166,8 @@ export function normalizeOverlayPreferences(
   migrateBossDamagePhaseMap(scaleOverrides);
 
   return {
+    panelCollapsed: typeof obj.panelCollapsed==='boolean'?obj.panelCollapsed:(base.panelCollapsed??false),
+    panelSections: normalizePanelSections(obj.panelSections,base.panelSections),
     enabled: typeof obj.enabled === 'boolean' ? obj.enabled : base.enabled,
     railEnabled: typeof obj.railEnabled === 'boolean' ? obj.railEnabled : base.railEnabled,
     themeOverride,
