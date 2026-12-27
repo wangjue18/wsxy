@@ -36,7 +36,8 @@
 //   his skill; "主动触发可以在下列状态和初始状态间切换" — a 状态切换类 skill, switched on once per deployment and kept (the official
 //   auto-battle rule, `toggle`): attack interval +base_attack_time s (flat), block +block_cnt, every attack stuns its targets
 //   attack@stun s.
-// - S3 死境硝烟 (MANUAL, data ACTIVE_RANGE on its running range, 70 / 70 s): max HP +max_hp, ATK +atk, 攻击距离
+// - S3 死境硝烟 (MANUAL, 70 / 70 s; 默认策略覆盖为 SEARCH：只在普通攻击范围内有敌人或自身阻挡敌人时开启，
+//   不按技能扩大后的三格射程提前自动开): max HP +max_hp, ATK +atk, 攻击距离
 //   +ability_range_forward_extend; each attack heals attack@hp_ratio of his max HP (hodrer_s[heal], once per attack) and stuns
 //   each target attack@stun s with attack@buff_prob. hodrer_s_3[damage] (triggerInterval 1 s, the first after 1 s): he loses
 //   attack@value HP every second (FixedValueDamage that skips the damage events: a 流失 here [ASSUMED: it may knock him out —
@@ -99,6 +100,9 @@ export default {
         },
         [S3]: {
           kind: 'duration',
+          // 数据默认 ACTIVE_RANGE 会按技能中的三格射程提前自动开；玩家默认更保守，
+          // 只有普通攻击范围两格内已有敌人（含被自身阻挡者）才自动开启 S3。
+          trigger: { rule: 'SEARCH' },
           mods: { hpPct: num(b3.max_hp), atkPct: num(b3.atk) },
           targeting: { rangeExtend: num(b3.ability_range_forward_extend) },
           onStart({ battle, unit, skill }) {
