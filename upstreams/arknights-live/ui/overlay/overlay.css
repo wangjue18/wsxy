@@ -32,6 +32,23 @@ body,
 .unified-live-panel .is-embedded .ov-top-drawer-body:empty {display:none;}
 .unified-live-panel .is-embedded .bp-popover {inset:0 0 auto auto;transform:none;max-width:100%;}
 .unified-live-panel .ov-pred-card {width:100%;}
+/* 决策卡原来是底部居中的宽横幅（双波 1152px、单波 580px）。收进窄面板后
+   必须改成单列：两波上下排、每条敌人独占一行并允许名称换行，不能横向溢出。 */
+.unified-live-panel .ov-bh-card.is-dual,
+.unified-live-panel .ov-bh-card.is-single {width:100%;max-width:100%;margin:0;box-sizing:border-box;}
+.unified-live-panel .ov-bh-bar {height:auto;min-height:24px;box-sizing:border-box;}
+.unified-live-panel .ov-bh-title {
+  white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;
+}
+.unified-live-panel .ov-bh-dual {grid-template-columns:minmax(0,1fr);gap:0;}
+.unified-live-panel .ov-bh-col-div {
+  border-left:0;border-top:1px dashed rgba(251,191,36,.34);padding-left:0;margin-top:6px;padding-top:6px;
+}
+.unified-live-panel .ov-bh-wrap {flex-direction:column;flex-wrap:nowrap;gap:4px;}
+.unified-live-panel .ov-bh-row {flex:0 0 auto;width:100%;min-width:0;box-sizing:border-box;}
+.unified-live-panel .ov-bh-name {
+  white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3;
+}
 
 /* Electron/Chromium 下严禁混用标准 scrollbar-width（会覆盖 ::-webkit-scrollbar 退回 Windows 原生丑滚动条） */
 *::-webkit-scrollbar {

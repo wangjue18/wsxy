@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -20,6 +20,16 @@ test('panel feature preferences whitelist booleans and preserve earlier independ
   const old=normalizeUI({disabledWidgets:{sim:true},panelCollapsed:'true'});
   assert.equal(old.panelCollapsed,false);assert.equal(old.disabledWidgets.sim,true);
   assert.ok(Object.values(old.panelSections).every(Boolean));
+});
+
+test('embedded bounty decision stacks waves and enemy names inside the narrow panel',()=>{
+  const css=readFileSync(new URL('../upstreams/arknights-live/ui/overlay/overlay.css',import.meta.url),'utf8');
+  // The standalone bottom banner is 1152px wide. Its embedded override must win
+  // over both fixed-width rules and collapse the two waves into one readable column.
+  assert.match(css,/\.unified-live-panel \.ov-bh-card\.is-dual,\s*\.unified-live-panel \.ov-bh-card\.is-single\s*\{[^}]*width:100%;max-width:100%/);
+  assert.match(css,/\.unified-live-panel \.ov-bh-dual\s*\{grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(css,/\.unified-live-panel \.ov-bh-wrap\s*\{[^}]*flex-direction:column;flex-wrap:nowrap/);
+  assert.match(css,/\.unified-live-panel \.ov-bh-name\s*\{[^}]*white-space:normal;[^}]*overflow:visible/);
 });
 
 const built=new URL('../upstreams/arknights-live/dist/main/overlay-window.js',import.meta.url);

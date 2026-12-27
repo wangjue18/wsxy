@@ -10,6 +10,8 @@ OverlayApp 使用单一 UnifiedLivePanel 容纳战术卡、敌情和嵌入式 Fu
 
 src/shared/overlay-panel.ts 定义显示功能清单与白名单归一化。主进程 overlay-prefs 与 UI phase-layout 共用规则，panelSections 的部分更新合并已有开关，panelCollapsed 单独持久化。Live Settings 通过原有偏好 IPC 即时同步；resetLayout 恢复展开和默认功能。显示开关与全局“启用战前推演”分开，沿用原后台推演与应用生命周期。
 
+嵌入窄面板的决策卡不再沿用底部宽横幅尺寸：单波/双波卡都收缩到容器宽度；悬赏双波参考上下堆叠，每条敌人独占一行，标题和长名称允许换行，避免 R4 列或右侧敌名被横向裁掉。
+
 ## 分阶段推演与参考方案状态
 
 placement.recommend 保留全量评估路径供测试与对照。runtime.analyze 在标准档默认启用 staged，其他档位维持原策略。初筛使用共同的 1 至 4 号种子，staged.js 按三目标排名和均值波动选择精评名单，精评只请求 5 至 12 号种子。samples 缓存以候选对象保存初筛结果，最终 scores 仅包含等样本数的精评结果。原位始终保留。verifyLayouts 继续使用独立的 1001 至 1020 号种子，禁止对尚未精评的结果执行正式复测。
