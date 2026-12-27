@@ -1117,6 +1117,9 @@ async function main() {
       }
 
       const meanKillWallSec = Number((teamKillWallSecs.reduce((a, b) => a + b, 0) / teamKillWallSecs.length).toFixed(2));
+      const successfulTimes = teamKillWallSecs.filter((_,i) => teamEndedReasons[i] === 'killed');
+      const successfulKillWallSec = successfulTimes.length
+        ? Number((successfulTimes.reduce((a,b) => a+b,0) / successfulTimes.length).toFixed(2)) : null;
       const simFirstHitWallSec = teamFirstHitWallSecs.length
         ? Number((teamFirstHitWallSecs.reduce((a, b) => a + b, 0) / teamFirstHitWallSecs.length).toFixed(2))
         : null;
@@ -1277,6 +1280,9 @@ async function main() {
         introDelayWallSec,
         netFightDurWallSec,
         simKillWallSec: meanKillWallSec,
+        // Legacy simKillWallSec includes timeout samples. Consumers displaying
+        // an actual kill time must use the conditional successful-sample mean.
+        successfulKillWallSec,
         killTimeErrPct,
         killTimeAbsErrPct: Math.abs(killTimeErrPct),
         netKillTimeErrPct,

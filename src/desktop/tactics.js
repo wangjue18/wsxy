@@ -362,7 +362,8 @@ function reviewPanel(view,send) {
       run.disabled=false;stop.hidden=true;
       if (!f) return report.replaceChildren(el('p',message,'tip'));
       report.replaceChildren(el('strong','R'+f.round+' '+f.name),
-        el('p','实战时长 '+number(f.real)+' 秒 · 模拟击杀用时 '+number(f.simulated)+' 秒 · 样本击杀率 '+number(f.rate)+'%'),
+        el('p','实战时长 '+number(f.real)+' 秒 · '+(Number.isFinite(f.simulated)
+          ?'成功样本平均击杀 '+number(f.simulated)+' 秒':'模拟未击杀')+' · 样本击杀率 '+number(f.rate)+'%'),
         el('p','按实战时长截取的模拟平均伤害　'+f.players.map(p=>p.seat+'P '+number(p.damage)).join('　')));
       if (f.caps) report.append(el('p','部分推演达到执行上限，结果可能截断。','tip'));
     }

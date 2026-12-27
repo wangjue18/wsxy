@@ -9,6 +9,14 @@ import {recordId} from '../core/record.js';
 export const bossScript=paths=>join(paths.root,'scripts','validate-boss-sim.mjs');
 export const supportsBoss=paths=>existsSync(bossScript(paths)) && existsSync(join(paths.root,'dist','engine','record.js'));
 
+export function bossFightSummary(f) {
+  return {round:f.round,version:f.gameVersion,name:f.bossName,real:f.fightDurWallSec,
+    simulated:f.successfulKillWallSec??(f.killRatePct===100?f.simKillWallSec:null),
+    end:f.simKillWallSec,rate:f.killRatePct,caps:f.hitCapsT,
+    players:Object.values(f.modeT.seats).map(p=>({seat:p.seat,damage:p.simAtTRealMean,
+      actualDamage:Number.isFinite(p.real?.total)?p.real.total:null,source:p.real?.source??null}))};
+}
+
 export async function simulateBoss(paths,file,sourceId,signal) {
   if (!supportsBoss(paths)) throw Error('需要含首领评测脚本和 dist/engine 的 Live 源码目录');
   async function check() {
@@ -27,9 +35,7 @@ export async function simulateBoss(paths,file,sourceId,signal) {
     await check();
     const report=JSON.parse(await readFile(out,'utf8'));
     return report.fightReports.filter(f=>f.file===basename(file) && f.has300 && !f.simErrorsT)
-      .map(f=>({round:f.round,version:f.gameVersion,name:f.bossName,real:f.fightDurWallSec,
-        simulated:f.simKillWallSec,rate:f.killRatePct,caps:f.hitCapsT,
-        players:Object.values(f.modeT.seats).map(p=>({seat:p.seat,damage:p.simAtTRealMean}))}));
+      .map(bossFightSummary);
   } finally {
     await rm(dir,{recursive:true,force:true});
   }

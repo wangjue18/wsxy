@@ -225,6 +225,14 @@ export function verify(runtime,snapshot,search,filters,signal,progress) {
   return verifyLayouts(search.scores,filters,battleEvaluator(runtime,snapshot),signal,progress);
 }
 
+// Offline audits replay already generated, legal candidates on matched or
+// independent seeds. This helper is not exposed by the worker or preload.
+export function evaluateLayoutSamples(runtime,snapshot,board,seeds,signal) {
+  assert(Array.isArray(seeds)&&seeds.length>0&&seeds.length<=64&&
+    seeds.every(n=>Number.isSafeInteger(n)&&n>0&&n<1000000),'校验种子无效');
+  return battleEvaluator(runtime,snapshot)(board,seeds,signal);
+}
+
 /** Explain the leaks that the battle simulator actually produced for one scored layout. */
 export function explainLeaks(score, raw) {
   if (!(score?.leaks > 0)) return null;
@@ -254,7 +262,7 @@ export function explainLeaks(score, raw) {
   return { kind, summary, details, topLeaked: top.slice(0, 5), timeoutRate };
 }
 
-export async function analyze(runtime, snapshot, {profile='normal', locked=[], allowBench=true, targetBonds=[], signal, progress, staged=profile==='normal', onPartial, simulateOnly=false}={}) {
+export async function analyze(runtime, snapshot, {profile='normal', locked=[], allowBench=true, targetBonds=[], signal, progress, staged=profile==='normal', onPartial, simulateOnly=false, onSamples}={}) {
   const base = build(runtime,snapshot);
   const { board:rules,raw } = runtime;
   const map = rules.buildDeployMap(raw.stages[snapshot.mapId], {
@@ -263,6 +271,8 @@ export async function analyze(runtime, snapshot, {profile='normal', locked=[], a
   const offset = rules.BOARD_ROWS_ABOVE_BOSS;
   const legal = new Map(), pins = new Set(locked), loadouts = new Map();
   const assumptions = [...base.assumptions];
+  if(snapshot.teammateBands?.length||snapshot.modeId?.startsWith('mode_multi'))
+    assumptions.push('叠层估计未计入协防战斗产生的额外收益');
   function register(unit) {
     const loaded = runtime.spec.buildUnitLoadoutFields(unit,raw,runtime.ctx.ds,snapshot.hasLoadouts);
     const body = loaded?.def?.raw;
@@ -296,7 +306,14 @@ export async function analyze(runtime, snapshot, {profile='normal', locked=[], a
       };
     } else assumptions.push('备战区格位或干员数据不完整，本次仅调整场上干员');
   }
-  const baseEvaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
+  const runEvaluate = battleEvaluator(runtime,snapshot,compact,base,roster,assumptions);
+  // Optional offline validation observer. It receives copies and cannot alter
+  // cached samples or add post-battle observations to the simulation input.
+  const baseEvaluate = onSamples ? async(board,seeds,signal)=>{
+    const runs=await runEvaluate(board,seeds,signal);
+    onSamples(structuredClone({board,seeds,runs}));
+    return runs;
+  } : runEvaluate;
   const knownTargets = (Array.isArray(targetBonds)?targetBonds:[]).filter(id=>Object.hasOwn(raw.bonds,id));
   // A selected, valid bond with no pilot gains still means zero, not "all bonds".
   const evaluate = knownTargets.length ? async (...args) => (await baseEvaluate(...args)).map(run=>({
