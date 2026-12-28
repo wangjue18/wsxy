@@ -188,6 +188,21 @@ export function createRoundLayerEvaluator(support, gd, snapshot, ds) {
       row[bond] = (row[bond] || 0) + amount;
     };
     let stage = 'prepEnd';
+    // Keep deterministic receipts separate from layer gains so callers can
+    // verify exactly what a boundary handler granted and at which stage.
+    const grantedItems = [], grantedChess = [];
+    const acquireItem = ps.acquireItem.bind(ps);
+    ps.acquireItem = function (itemId, opts = {}) {
+      const result = acquireItem(itemId, opts);
+      if (result) grantedItems.push({id:itemId,name:gd.item(itemId)?.name||itemId,stage});
+      return result;
+    };
+    const acquireChess = ps.acquireChess.bind(ps);
+    ps.acquireChess = function (chessId, opts = {}) {
+      const result = acquireChess(chessId, opts);
+      if (result) grantedChess.push({id:chessId,name:gd.chess(chessId)?.name||chessId,stage,source:opts?.source||null});
+      return result;
+    };
     for (const [uid, bonds] of Object.entries(battleResult?.unitLayerGains || {})) {
       for (const [bond, amount] of Object.entries(bonds || {})) add(byUnit, String(uid), bond, amount);
     }
@@ -250,7 +265,7 @@ export function createRoundLayerEvaluator(support, gd, snapshot, ds) {
       const accounted = Object.values(byStage).reduce((n, row) => n + (row[bond] || 0), 0);
       if (amount > accounted) add(byStage, 'other', bond, amount - accounted);
     }
-    return { gains, byUnit, byStage,
+    return { gains, byUnit, byStage, grantedItems, grantedChess,
       ...(m.skippedChessRoll ? {skippedChessRoll:true} : {}),
       ...(m.skippedEquipRoll ? {skippedEquipRoll:true} : {}) };
   };

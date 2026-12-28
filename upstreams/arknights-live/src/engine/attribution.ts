@@ -11,6 +11,7 @@
 
 import type { BondState, BondTable } from './bonds';
 import { AttributionRulesData, ChessData, GarrisonRule, ResolvedUnitIdentity, chessName, chessTier, goldenChessId, isGolden } from './chess';
+import {attrRosterMembers, countOperatorAcquisitions} from './acquisition';
 
 export type AttributionSourceKind =
   | 'char'
@@ -461,20 +462,25 @@ export class CovenantAttributor {
   /** 更新本机已知干员档案并累计本回合新获得干员数。 */
   onOwnRoster(snap: AttrRosterSnap, isInitialOrSync = false): void {
     const allUnits = [...snap.board, ...snap.bench];
-    let newlySeen = 0;
+    const alreadySeen = new Set(this.knownCharIds);
     for (const u of allUnits) {
       const prev = this.ownEntityDir.get(u.id);
       if (!prev) {
         if (!this.knownCharIds.has(u.id)) {
           this.knownCharIds.add(u.id);
-          newlySeen++;
         }
       }
       this.ownEntityDir.set(u.id, u);
     }
-    // 仅在休整期、非初始首帧时，将新出现的实体计入本回合获得干员数（注：3 合 1 精锐也会产生 1 个新 entityId，实测会在 Step 4 校准）
-    if (!isInitialOrSync && !this.inBattle && this.prevRoster !== null && newlySeen > 0) {
-      this.roundGainCharCount += newlySeen;
+    // 以拥有表差额区分真正获得与三连合成：新普通实体、直赠精锐，以及
+    // 到账后立即被合进去的新副本都计数；仅由已有副本合成出的精锐本身不计数。
+    if (!isInitialOrSync && !this.inBattle && this.prevRoster !== null) {
+      const familyOf = (chess: number) => this.data.charIds.get(chess) ?? null;
+      const acquired = countOperatorAcquisitions(attrRosterMembers(this.prevRoster), attrRosterMembers(snap), {
+        isElite: chess => this.data.upgraded.has(this.data.charIds.get(chess) ?? ''),
+        baseOf: chess => this.data.upgradeOf.get(familyOf(chess) ?? '') ?? familyOf(chess),
+      }, alreadySeen);
+      this.roundGainCharCount += acquired.gained;
     }
     this.prevRoster = snap;
   }

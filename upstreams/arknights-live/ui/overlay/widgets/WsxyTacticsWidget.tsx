@@ -466,7 +466,7 @@ function PlanView({
         {detailed && result.search && (
           <span>退火初筛 {result.search.scored} 套 · 其中 {result.search.submitted} 套进入推演</span>
         )}
-        {detailed && result.assumptions.length > 0 && (
+        {result.assumptions.length > 0 && (
           <span class="wsxy-assumption">{result.assumptions.join(' · ')}</span>
         )}
       </div>

@@ -197,11 +197,11 @@ function battleEvaluator(runtime,snapshot,original,base,roster,assumptions) {
         // boundary hooks; its delta is the full round total. Do not add p.layerGains again.
         const round=roundLayers(p,sampleSeeds[index]);
         if (round.skippedChessRoll && assumptions) {
-          const note='部分方案会随机获得干员，库存未知，未计入新干员可能触发的额外叠层';
+          const note='部分方案会随机获得干员，库存未知，未计入新干员可能触发的额外叠层（未知收益不等于零）';
           if (!assumptions.includes(note)) assumptions.push(note);
         }
         if (round.skippedEquipRoll && assumptions) {
-          const note='部分方案会随机获得装备，结果未知，未计入随机装备可能触发的额外叠层';
+          const note='部分方案会随机获得装备，结果未知，未计入随机装备可能触发的额外叠层（未知收益不等于零）';
           if (!assumptions.includes(note)) assumptions.push(note);
         }
         const leaked=p.leaked.filter(l=>l && l.counted !== false);

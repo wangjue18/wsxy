@@ -183,20 +183,33 @@ test('round-boundary layer gains use real content handlers and respond to placem
   } finally { await rt.close?.(); }
 });
 
-test('round-boundary replay supports band jessica item grants at round four',{skip:!root,timeout:30000},async()=>{
+test('round-boundary replay verifies Jessica fixed pager grants only enter R4/7/10/13 prep',{skip:!root,timeout:60000},async()=>{
   const paths=layout(root);
   const rt=await loadRuntime(paths,'V3_1_1');
   try {
     const rows=timeline(paths,join(fixtures,'scripts','fixtures','records','fixture-v3_1_1-single-full.jsonl'));
-    const row=rows.find(r=>r.entry.snapshot?.phase==='prep' && r.entry.snapshot.round===3 && r.entry.snapshot.isSelf);
-    assert.ok(row,'缺少第3回合休整期夹具');
-    const snap={...checkEntry(row.entry).snapshot,bandId:'band_jesica',commandEffectId:'aceffect_band_18'};
-    const {gd}=rt.spec.getGameData(rt.ctx,snap.modeId);
-    const result={unitsEnd:snap.board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
-    const ledger=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result);
-    assert.equal(typeof ledger.gains,'object');
-    assert.equal(typeof ledger.byUnit,'object');
-    assert.equal(typeof ledger.byStage,'object');
+    const observed=[];
+    for(const row of rows){
+      if(row.effect)continue;
+      const source=checkEntry(row.entry).snapshot;
+      if(!source?.isSelf||source.phase!=='prep'||source.round<1||source.round>13)continue;
+      const snap={...source,bandId:'band_jesica',commandEffectId:'aceffect_band_18'};
+      const {gd}=rt.spec.getGameData(rt.ctx,snap.modeId);
+      const result={unitsEnd:snap.board.map(u=>({uid:u.uid,defId:u.chessId,alive:true})),layerGains:{},tempLayerGains:{},perfect:true,leaked:[]};
+      const ledger=createRoundLayerEvaluator(rt.roundLayerSupport,gd,snap,rt.ctx.ds)(result);
+      observed.push({round:source.round,items:ledger.grantedItems,chess:ledger.grantedChess});
+    }
+    const expected=new Set([3,6,9,12]);
+    assert.deepEqual(observed.map(x=>x.round),Array.from({length:13},(_,i)=>i+1),'应覆盖R1–R13每个休整期');
+    for(const row of observed){
+      assert.deepEqual(row.chess,[],`R${row.round}：新获得的干员应走独立获得计数，不应被当作用具发放`);
+      if(expected.has(row.round)){
+        assert.deepEqual(row.items,[{id:'chess_item_4_01_e_a',name:'寻呼模块',stage:'nextPrep'}],
+          `R${row.round}结算后进入R${row.round+1}休整期的onPrepStart，应恰好获得1个固定寻呼模块`);
+      }else{
+        assert.deepEqual(row.items,[],`R${row.round}结算进入R${row.round+1}不应提前或重复赠装`);
+      }
+    }
   } finally { await rt.close?.(); }
 });
 

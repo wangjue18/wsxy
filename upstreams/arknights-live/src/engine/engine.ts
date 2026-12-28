@@ -90,6 +90,7 @@ import {
   detectVersionFromFrame,
   resolveChessData,
 } from './version';
+import {countOperatorAcquisitions, rosterMembers} from './acquisition';
 
 export type Dir = 'c2s' | 's2c';
 
@@ -849,6 +850,8 @@ export class LiveEngine {
   private seenDecisionPicks = new Set<string>();
   private roundCmdUses: SimCommandUse[] = [];
   private roundActionStats = { refreshes: 0, buys: 0, sells: 0, spent: 0, gainedChess: 0, arts: 0 };
+  /** 本局曾在拥有表出现过的干员实体；临时区可见性抖动不重复计入获得。 */
+  private observedOwnedEntities = new Set<number>();
   private playerLiveMeta = new Map<number, { state: number; perfectWinStreak: number; winStreak: number; loseStreak: number; level: number }>();
   private enemyPoolTypes: string[] = [];
   private matchSeed?: number;
@@ -1451,6 +1454,7 @@ export class LiveEngine {
     this.seenDecisionPicks.clear();
     this.roundCmdUses = [];
     this.roundActionStats = { refreshes: 0, buys: 0, sells: 0, spent: 0, gainedChess: 0, arts: 0 };
+    this.observedOwnedEntities.clear();
     if (this.state.round > 0) this.playerLiveMeta.clear();
     this.state.players = [];
     this.state.prepReady = false;
@@ -2893,14 +2897,14 @@ export class LiveEngine {
       // 寻呼模块, free picks, …), not only c2s:317 purchases. Count new normal
       // entities from the authoritative roster; a golden entity produced by
       // merging existing copies was not newly obtained.
-      let gained = 0;
-      for (const c of roster.chars) {
-        if (previousChars.has(c.entityId)) continue;
-        if (this.data.upgraded.has(this.data.charIds.get(c.chess) ?? '')) continue;
-        gained += 1;
-      }
-      this.roundActionStats.gainedChess += gained;
+      const familyOf = (chess: number) => this.data.charIds.get(chess) ?? null;
+      const acquired = countOperatorAcquisitions(rosterMembers(prev?.chars ?? []), rosterMembers(roster.chars), {
+        isElite: chess => this.data.upgraded.has(this.data.charIds.get(chess) ?? ''),
+        baseOf: chess => this.data.upgradeOf.get(familyOf(chess) ?? '') ?? familyOf(chess),
+      }, this.observedOwnedEntities);
+      this.roundActionStats.gainedChess += acquired.gained;
     }
+    for (const c of roster.chars) this.observedOwnedEntities.add(c.entityId);
     if (prev) {
       const prevChars = new Map(prev.chars.map((c) => [c.entityId, c]));
       const merges = roster.chars.filter((c) => this.data.upgraded.has(this.data.charIds.get(c.chess) ?? ''));
