@@ -79,6 +79,15 @@ test('a surviving new normal beside a direct elite in one family is counted once
     {gained:2,normal:1,directElite:1,mergedAcquisitions:0,merges:0});
 });
 
+test('an existing elite plus one ordinary, or a pure old merge plus one ordinary, counts only the new ordinary',()=>{
+  // Reported case B: one elite already survives; only the newly acquired ordinary counts.
+  assert.deepEqual(count([unit(1,E)], [unit(1,E),unit(2,N)]),
+    {gained:1,normal:1,directElite:0,mergedAcquisitions:0,merges:0});
+  // Three old normals became an elite while an additional ordinary arrives: the merge itself is not an acquisition.
+  assert.deepEqual(count([unit(1,N),unit(2,N),unit(3,N)], [unit(10,E),unit(4,N)]),
+    {gained:1,normal:1,directElite:0,mergedAcquisitions:0,merges:1});
+});
+
 test('selling an old normal and obtaining another normal does not erase the acquisition',()=>{
   assert.deepEqual(count([unit(1)],[unit(2)]),{gained:1,normal:1,directElite:0,mergedAcquisitions:0,merges:0});
 });
