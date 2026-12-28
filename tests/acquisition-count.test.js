@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {countOperatorAcquisitions} from '../upstreams/arknights-live/src/engine/acquisition.ts';
 import {layout, replayEngine} from '../src/tactics/runtime.js';
 
 const N=1, E=101;
-const families={isElite:chess=>chess>=100,baseOf:chess=>chess>=100?chess-100:chess};
+const families={isElite:chess=>chess>=100,baseOf:chess=>chess>=100?chess-100:chess,mergeNeed:()=>3};
 const count=(previous,next)=>countOperatorAcquisitions(previous,next,families);
+const specialFamilies={...families,mergeNeed:chess=>chess===N||chess===E?2:3};
+const countSpecial=(previous,next)=>countOperatorAcquisitions(previous,next,specialFamilies);
 const unit=(id,chess=N)=>({id,chess});
+const require=createRequire(import.meta.url);
 
 test('new normal operators count once and an unchanged resync counts nothing',()=>{
   const previous=[unit(1)];
@@ -33,6 +37,28 @@ test('ordinary three-to-one merge of already-owned copies is not a new acquisiti
 test('the final copy that completes a merge counts once, not the resulting golden as well',()=>{
   const beforeTwo=[unit(1),unit(2)];
   assert.deepEqual(count(beforeTwo,[unit(3,E)]),{gained:1,normal:0,directElite:0,mergedAcquisitions:1,merges:1});
+});
+
+test('星极-style two-copy operators count both newly obtained copies whether seen separately or as one merged elite',()=>{
+  // Observed one by one: first copy is normal (+1), second turns it into elite (+1).
+  assert.deepEqual(countSpecial([], [unit(1,N)]),{gained:1,normal:1,directElite:0,mergedAcquisitions:0,merges:0});
+  assert.deepEqual(countSpecial([unit(1,N)],[unit(2,E)]),{gained:1,normal:0,directElite:0,mergedAcquisitions:1,merges:1});
+  // Both arrived between two authoritative observations: the lone elite is the merge of two new copies.
+  assert.deepEqual(countSpecial([], [unit(2,E)]),{gained:2,normal:0,directElite:0,mergedAcquisitions:2,merges:1});
+  // Two copies already owned simply merge: no new acquisition.
+  assert.deepEqual(countSpecial([unit(1,N),unit(2,N)],[unit(3,E)]),{gained:0,normal:0,directElite:0,mergedAcquisitions:0,merges:1});
+  // An existing normal survives beside a newly granted elite: that elite is a direct gift (+1), not two merged copies.
+  assert.deepEqual(countSpecial([unit(1,N)],[unit(1,N),unit(2,E)]),{gained:1,normal:0,directElite:1,mergedAcquisitions:0,merges:0});
+});
+
+test('engine data exposes the real per-operator merge requirement instead of assuming three for everyone',()=>{
+  const root=new URL('../upstreams/arknights-live/',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1');
+  const {loadChessData}=require('../upstreams/arknights-live/dist/engine/chess.js');
+  const data=loadChessData(root);
+  assert.equal(data.mergeCopies.get('chess_char_2_18_a'),2,'星极需要两张普通副本合成精锐');
+  assert.equal(data.mergeCopies.get('chess_char_1_03_a'),3,'普通干员仍是三张规则');
+  assert.equal(data.charIds.get(230),'chess_char_2_18_a');
+  assert.equal(data.charIds.get(231),'chess_char_2_18_b');
 });
 
 test('one or two copies arriving and being immediately absorbed are counted by copy delta',()=>{
@@ -72,6 +98,8 @@ test('both authoritative gain counter and layer attribution use the shared roste
   const attribution=readFileSync(new URL('attribution.ts',base),'utf8');
   assert.match(engine,/countOperatorAcquisitions\(rosterMembers\(prev\?\.chars \?\? \[\]\), rosterMembers\(roster\.chars\)/);
   assert.match(attribution,/countOperatorAcquisitions\(attrRosterMembers\(this\.prevRoster\), attrRosterMembers\(snap\)/);
+  assert.match(engine,/mergeNeed: chess => this\.data\.mergeCopies\.get/);
+  assert.match(attribution,/mergeNeed: chess => this\.data\.mergeCopies\.get/);
   assert.doesNotMatch(engine,/if \(this\.data\.upgraded\.has\(this\.data\.charIds\.get\(c\.chess\) \?\? ''\)\) continue;/);
   assert.doesNotMatch(attribution,/this\.roundGainCharCount \+= newlySeen/);
 });

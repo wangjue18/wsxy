@@ -15,6 +15,8 @@ export interface ChessEntry {
   /** 玩家未持有预设干员时的替补 charId（用于 300 包版本识别） */
   backupCharId?: string;
   upgradeChessId?: string;
+  /** 合成精锐所需的同名普通棋子数；缺省为 3。星极等特例为 2。 */
+  upgradeNum?: number;
   chessLevel?: number;
   desc?: string;
   /** 这个棋子属于哪些盟约（`siracusaShip` / `steadShip` …），同一棋子的 `_b` 版本一致 */
@@ -175,6 +177,8 @@ export interface ChessData {
   upgraded: Set<string>;
   /** 精锐 → 基础 */
   upgradeOf: Map<string, string>;
+  /** 普通棋子标识键 → 数据中的 upgradeNum 合成精锐所需副本数（如星极 2、普通干员 3） */
+  mergeCopies: Map<string, number>;
   /** 标识键 → 棋子等级（干员用） */
   levels: Map<string, number>;
   /** 棋子号 → 道具效果 */
@@ -235,6 +239,7 @@ function loadVersionData(
   const names = new Map<string, string>();
   const upgraded = new Set<string>();
   const upgradeOf = new Map<string, string>();
+  const mergeCopies = new Map<string, number>();
   const levels = new Map<string, number>();
   const avatars = new Map<number, string>();
   const chessBonds = new Map<number, string[]>();
@@ -255,6 +260,7 @@ function loadVersionData(
       upgraded.add(v.upgradeChessId);
       upgradeOf.set(v.upgradeChessId, key);
     }
+    if (Number.isInteger(v.upgradeNum) && v.upgradeNum! > 0) mergeCopies.set(key, v.upgradeNum!);
     if (typeof v.chessLevel === 'number') levels.set(key, v.chessLevel);
   }
   for (const [key, v] of Object.entries(raw.chess)) {
@@ -353,6 +359,7 @@ function loadVersionData(
     names,
     upgraded,
     upgradeOf,
+    mergeCopies,
     levels,
     effects,
     charNames: shared.charNames,

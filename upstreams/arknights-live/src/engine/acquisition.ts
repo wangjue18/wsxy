@@ -1,19 +1,21 @@
 /**
  * Count newly obtained operators from two authoritative roster snapshots.
  *
- * A roster only exposes surviving entities: the third copy that completes a
- * merge, further copies folded into an already auto-merged golden, and a
+ * A roster only exposes surviving entities: the final copy that completes a
+ * merge, copies folded into an already auto-merged golden, and a
  * directly granted golden can all appear as "a new golden entity". New entity
  * ids alone therefore cannot distinguish acquisitions from the merge itself.
  *
  * We compare physical copies per base operator instead:
  *   - a new normal entity is one acquisition;
- *   - a new golden with no removed prior normals is one direct elite grant;
+ *   - a new golden with no prior normals is a direct elite grant, except for
+ *     mergeNeed=2 operators (星极): a lone new elite there is normally the
+ *     immediate merge of two newly obtained copies and counts as two;
  *   - when prior normals disappear into new goldens, the remaining positive
  *     copy-equivalence delta is the number of newly obtained copies that were
  *     absorbed immediately. A pure merge of already-owned copies contributes 0.
  *
- * The caller supplies the game data's chess-id family and upgraded predicates.
+ * The caller supplies the game data's family, upgraded and mergeNeed accessors.
  * The unavoidable ambiguity is a sale plus a simultaneous direct golden grant
  * of the same family; the roster-only reading treats removed normals as merged.
  */
@@ -26,6 +28,8 @@ export interface AcquisitionFamilies {
   isElite(chess: number): boolean;
   /** Chess-id family shared by normal and upgraded forms, or null if unknown. */
   baseOf(chess: number): string | number | null;
+  /** Copies needed for one elite merge (星极 is 2; most operators are 3). */
+  mergeNeed(chess: number): number;
 }
 
 export interface AcquisitionBreakdown {
@@ -69,10 +73,11 @@ export function countOperatorAcquisitions(
 
   let gained = 0, normal = 0, directElite = 0, mergedAcquisitions = 0, merges = 0;
   for (const [family, added] of addedFamilies) {
-    let removedNormal = 0;
+    let removedNormal = 0, survivingOldNormal = 0;
     for (const unit of previous) {
-      if (familyOf(unit.chess) === family && !families.isElite(unit.chess) && !newById.has(unit.id)) {
-        removedNormal += 1;
+      if (familyOf(unit.chess) === family && !families.isElite(unit.chess)) {
+        if (newById.has(unit.id)) survivingOldNormal += 1;
+        else removedNormal += 1;
       }
     }
 
@@ -82,16 +87,21 @@ export function countOperatorAcquisitions(
       continue;
     }
 
-    // Account first for the fewest merges needed to explain removed normals;
-    // extra new goldens are direct grants. Copy-equivalence then recovers the
-    // absorbed acquisitions, including the third copy that triggered a merge.
-    const mergeCount = Math.min(added.elite, Math.ceil(removedNormal / 3));
+    const sampleChess = next.find(u => familyOf(u.chess) === family && families.isElite(u.chess))?.chess
+      ?? previous.find(u => familyOf(u.chess) === family)?.chess ?? 0;
+    const need = Math.max(2, Math.trunc(families.mergeNeed(sampleChess) || 3));
+    // 星极等 2 合 1 干员从零直接观察到新精锐时，两个新副本通常已经合入。
+    // 3 合 1 干员从零单独出现精锐仍按可能的直接精锐赠予计 1。
+    const instantTwoCopyMerge = need === 2 && removedNormal === 0 && survivingOldNormal === 0 && added.normal === 0;
+    const mergeCount = instantTwoCopyMerge
+      ? added.elite
+      : Math.min(added.elite, Math.ceil(removedNormal / need));
     const direct = added.elite - mergeCount;
-    // Of the 3 copies each merge consumed, removedNormal came from the old
+    // Of the copies each merge consumed, removedNormal came from the old
     // roster and the remainder are newly obtained copies that vanished into
     // that merge. Surviving new normals (added.normal) count separately and
     // must not be added here as well.
-    const absorbed = Math.max(0, mergeCount * 3 - removedNormal);
+    const absorbed = Math.max(0, mergeCount * need - removedNormal);
     normal += added.normal;
     directElite += direct;
     mergedAcquisitions += absorbed;

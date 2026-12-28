@@ -2901,6 +2901,7 @@ export class LiveEngine {
       const acquired = countOperatorAcquisitions(rosterMembers(prev?.chars ?? []), rosterMembers(roster.chars), {
         isElite: chess => this.data.upgraded.has(this.data.charIds.get(chess) ?? ''),
         baseOf: chess => this.data.upgradeOf.get(familyOf(chess) ?? '') ?? familyOf(chess),
+        mergeNeed: chess => this.data.mergeCopies.get(this.data.upgradeOf.get(familyOf(chess) ?? '') ?? familyOf(chess) ?? '') ?? 3,
       }, this.observedOwnedEntities);
       this.roundActionStats.gainedChess += acquired.gained;
     }
