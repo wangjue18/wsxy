@@ -87,7 +87,11 @@ export function countOperatorAcquisitions(
     // absorbed acquisitions, including the third copy that triggered a merge.
     const mergeCount = Math.min(added.elite, Math.ceil(removedNormal / 3));
     const direct = added.elite - mergeCount;
-    const absorbed = Math.max(0, added.normal + mergeCount * 3 - removedNormal);
+    // Of the 3 copies each merge consumed, removedNormal came from the old
+    // roster and the remainder are newly obtained copies that vanished into
+    // that merge. Surviving new normals (added.normal) count separately and
+    // must not be added here as well.
+    const absorbed = Math.max(0, mergeCount * 3 - removedNormal);
     normal += added.normal;
     directElite += direct;
     mergedAcquisitions += absorbed;

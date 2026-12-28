@@ -47,6 +47,12 @@ test('a merge and a direct elite in the same family count both real acquisitions
   assert.deepEqual(count(previous,next),{gained:2,normal:0,directElite:1,mergedAcquisitions:1,merges:1});
 });
 
+test('a surviving new normal beside a direct elite in one family is counted once, not as part of the elite',()=>{
+  assert.deepEqual(count([], [unit(1,N),unit(2,E)]),{gained:2,normal:1,directElite:1,mergedAcquisitions:0,merges:0});
+  assert.deepEqual(count([unit(1,N)], [unit(1,N),unit(2,N),unit(3,E)]),
+    {gained:2,normal:1,directElite:1,mergedAcquisitions:0,merges:0});
+});
+
 test('selling an old normal and obtaining another normal does not erase the acquisition',()=>{
   assert.deepEqual(count([unit(1)],[unit(2)]),{gained:1,normal:1,directElite:0,mergedAcquisitions:0,merges:0});
 });
