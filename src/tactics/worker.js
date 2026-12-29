@@ -126,6 +126,10 @@ function refreshIntel(entry) {
 }
 
 function followEntry(session,entry,scope) {
+  if(!canBattle(entry)){
+    clearFeed('本局缺少完整开局状态（地图、模式、配装、出怪计划），无法推演；请保持监听，下一局开局前已开启时会自动恢复推演');
+    return;
+  }
   currentScope=scope;latestEntry=entry;
   if(applied?.scope===scope){refreshIntel(entry);return;}
   applied=null;
